@@ -128,10 +128,27 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
  if(q.kind==='erd'){
   const a=answer as Design
   const candidates=[q.solution,...q.alternatives??[]] as Design[]
-  const entities=(items:Design['entities'])=>items.map(t=>({...t,fields:bag(t.fields),keys:bag(t.keys),unique:bag((t.unique??[]).map(bag))}))
+  if(a.entities.some(e=>!e.keys.length||new Set(e.keys).size!==e.keys.length||e.keys.some(k=>!e.fields.includes(k))))
+   return mismatch(true,'각 카드의 Primary Key는 추가한 필드에서 구별되는 최소 조합으로 선택하세요.')
+  for(const [name,required] of Object.entries(q.requiredUnique??{})){
+   const entity=a.entities.find(e=>e.name===name)
+   if(!entity) continue
+   const declared=[entity.keys,...entity.unique??[]]
+   const missing=required.find(fields=>!declared.some(group=>sameSet(fields,group)))
+   if(missing) return mismatch(true,`고유성 제약 누락: ${name}의 ${missing.join(' + ')}를 PK 또는 UNIQUE로 보장하세요.`)
+  }
   const valid=a.relations.every(r=>!relationIssue(r,a.entities.find(t=>t.name===r.child)?.fields??[],a.entities.find(t=>t.name===r.parent)?.keys??[]))
   if(!valid) return mismatch(true,'관계가 가리키는 카드와 모든 체크 키의 매핑을 확인하세요.')
-  return candidates.some(e=>sameSet(entities(a.entities),entities(e.entities))&&sameSet(a.relations,e.relations))?correct():mismatch(a.entities.some(t=>candidates[0].entities.some(p=>p.name===t.name)))
+  const entities=(items:Design['entities'])=>items.map(t=>{
+   // Stating the primary key again as UNIQUE does not change what the design allows.
+   const unique=(t.unique??[]).filter(group=>!group.every(f=>t.fields.includes(f))||!t.keys.every(k=>group.includes(k)))
+   return {...t,fields:bag(t.fields),keys:bag(t.keys),unique:bag(unique.map(bag))}
+  })
+  if(candidates.some(e=>sameSet(entities(a.entities),entities(e.entities))&&sameSet(a.relations,e.relations))) return correct()
+  const sameRelation=(a:Relation,b:Relation)=>a.child===b.child&&a.parent===b.parent&&json(a.mapping)===json(b.mapping)
+  if(a.relations.some(r=>candidates[0].relations.some(expected=>sameRelation(expected,r)&&expected.cardinality!==r.cardinality)))
+   return mismatch(true,'카디널리티가 업무 조건과 다릅니다. 두 방향에서 0건을 허용하는지와 최대 개수를 확인하세요.')
+  return mismatch(a.entities.some(t=>candidates[0].entities.some(p=>p.name===t.name)))
  }
  if(q.kind==='ddic'){
   const a=answer as Ddic

@@ -24,7 +24,7 @@ function Select({label,value,options,onChange,placeholder='선택하세요'}:{la
 }
 export function ReferencePane({q,expected,comparison}:{q:Question;expected?:Grid;comparison?:Grid}){
  const [name,setName]=useState(q.tables[0])
- const [mode,setMode]=useState<'data'|'fields'|'rules'|'result'>(q.kind==='sql'?'result':'data')
+ const [mode,setMode]=useState<'data'|'fields'|'rules'|'result'>(q.kind==='sql'&&!q.steps?'result':'data')
  const t=tables[name]
  const columns=t.fields.map(f=>f.name)
  return <>
@@ -33,7 +33,7 @@ export function ReferencePane({q,expected,comparison}:{q:Question;expected?:Grid
     <button key={tab} aria-pressed={tab===mode} className={tab===mode?'selected':''} onClick={()=>setMode(tab)}>{['샘플 데이터','필드 정의','참조 관계','기대 결과'][i]}</button>)}
   </div>
   {mode==='result'?<div className="pane-inner">{expected?<SqlGrid grid={expected}/>:<p className="muted">기대 결과 준비 중</p>}
-   {comparison&&<details><summary>비교용 INNER JOIN 결과</summary><SqlGrid grid={comparison}/></details>}</div>:
+   {comparison&&<details><summary>{q.comparison?.label??'비교용 INNER JOIN 결과'}</summary><SqlGrid grid={comparison}/></details>}</div>:
   <div className="pane-inner">
    <div className="table-tabs" aria-label="테이블">{q.tables.map(n=><button key={n} className={n===name?'selected':''} onClick={()=>setName(n)}>{n}</button>)}</div>
    <div className="dataset-title"><Database size={15}/><strong>{t.label}</strong><span>{t.rows.length}행</span></div>

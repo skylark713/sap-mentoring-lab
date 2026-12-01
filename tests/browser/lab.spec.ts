@@ -124,3 +124,67 @@ async function addMapping(page:Page,rel:Relation){
   await page.getByRole('button',{name:'매핑 추가'}).click()
  }
 }
+
+test('사전 개념 학습을 펼치고 해설에서 같은 챕터로 돌아간다',async({page})=>{
+ await page.goto('./')
+ const study=page.locator('#chapter-study')
+ await expect(study).not.toHaveAttribute('open','')
+ await study.locator('summary').click()
+ await expect(study.getByRole('heading',{name:'SAP Client와 MANDT'})).toBeVisible()
+ await expect(study.getByRole('table')).toHaveCount(2)
+ await study.locator('summary').click()
+ await go(page,'Q030')
+ await expect(study.locator('summary')).toHaveText(/Chapter 04/)
+ await study.locator('summary').click()
+ await expect(study).toContainText('외래 키와 카디널리티 미리 보기')
+ await page.getByRole('button',{name:'정답 보기',exact:true}).click()
+ const dialog=page.getByRole('dialog')
+ await expect(dialog.getByRole('heading',{name:'답을 도출하는 과정'})).toBeVisible()
+ await dialog.getByRole('button',{name:/사전 개념 학습 열기/}).click()
+ await expect(dialog).not.toBeVisible()
+ await expect(study).toHaveAttribute('open','')
+})
+
+test('단계형 JOIN 문제는 기존 진행 상태를 복원하고 SQL 및 집계 전 결과를 보여 준다',async({page})=>{
+ await page.addInitScript(()=>{
+  localStorage.setItem('sap-mentoring-lab-v1',JSON.stringify({last:'Q086',entries:{
+   Q086:{draft:['SBOOK'],attempts:1,wrong:0,hints:0,revealed:false,solved:true,assisted:false},
+   Q092:{draft:'4행',attempts:1,wrong:0,hints:0,revealed:false,solved:true,assisted:false},
+  }}))
+ })
+ await page.goto('./')
+ const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
+ await expect(editor).toHaveValue('')
+ await expect(page.getByText('직접 해결',{exact:true})).toBeVisible()
+ await page.getByText('풀이 단계',{exact:true}).click()
+ await expect(page.getByText(/두 부모에 도달할 조건/)).toBeVisible()
+ await editor.fill(bank.find(q=>q.id==='Q086')!.solution as string)
+ await submit(page)
+ await go(page,'Q092')
+ await expect(editor).toHaveValue('')
+ await editor.fill(bank.find(q=>q.id==='Q092')!.solution as string)
+ await submit(page)
+ const reference=page.getByRole('region',{name:'문제 설명 및 자료'})
+ await reference.getByRole('button',{name:'기대 결과',exact:true}).click()
+ await reference.getByText('집계 전 LEFT JOIN 행 보기',{exact:true}).click()
+ await expect(reference.getByRole('row').filter({hasText:'O03'}).filter({hasText:'NULL'})).toBeVisible()
+})
+
+test('Q102 편집기에서 카드 번호 UNIQUE를 빼면 실패하고 다시 넣으면 통과한다',async({page})=>{
+ const design=bank.find(q=>q.id==='Q102')!.solution as Design
+ await page.addInitScript(draft=>{
+  localStorage.setItem('sap-mentoring-lab-v1',JSON.stringify({last:'Q102',entries:{
+   Q102:{draft,attempts:0,wrong:0,hints:0,revealed:false,solved:false,assisted:false},
+  }}))
+ },design)
+ await page.goto('./')
+ const card=page.locator('[data-entity="ZEMP_CARD"]')
+ await card.getByText('고유 제약',{exact:true}).click()
+ await card.getByRole('button',{name:'MANDT+CARD_NO 고유 제약 삭제'}).click()
+ await page.getByRole('button',{name:'채점하기'}).click()
+ await expect(page.getByText(/고유성 제약 누락/)).toBeVisible()
+ await card.locator('details').getByLabel('CARD_NO',{exact:true}).check()
+ await card.locator('details').getByLabel('MANDT',{exact:true}).check()
+ await card.getByRole('button',{name:'고유 제약 추가'}).click()
+ await submit(page)
+})
