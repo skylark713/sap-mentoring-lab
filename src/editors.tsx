@@ -1,0 +1,282 @@
+import { useId,useLayoutEffect,useRef,useState,type KeyboardEvent } from 'react'
+import { ArrowDown,ArrowUp,Copy,Database,GitBranch,Plus,RotateCcw,Trash2 } from 'lucide-react'
+import { tables,type Row } from './models'
+import { cards,type Answer,type Ddic,type DdicField,type Design,type Entity,type Question,type Relation } from './bank/schema'
+import { settings } from './bank/ch07'
+import { checkDdic } from './grade'
+import type { Grid } from './sql'
+
+export function DataGrid({columns,rows}:{columns:string[];rows:unknown[][]}){
+ return <div className="table-scroll"><table><thead><tr>{columns.map((c,i)=><th key={i}>{c}</th>)}</tr></thead><tbody>
+  {rows.map((row,i)=><tr key={i}>{row.map((value,j)=><td key={j}>{value==null?<span className="null">NULL</span>:String(value)}</td>)}</tr>)}
+  {!rows.length&&<tr><td colSpan={columns.length||1} className="muted">반환된 행이 없습니다.</td></tr>}
+ </tbody></table></div>
+}
+export function SqlGrid({grid}:{grid:Grid}){return <DataGrid columns={grid.columns} rows={grid.values}/>}
+const toggle = (list:string[],value:string) => list.includes(value)?list.filter(x=>x!==value):[...list,value]
+const emptyRel = (child=''):Relation=>({child,parent:'',mapping:{},cardinality:''})
+const ordered = (q:Question) => [...q.options??[]].sort((a,b)=> a.localeCompare(b,'ko')).sort((a,b)=>
+ (a.length+Number(q.id.slice(1))*a.charCodeAt(0))%11-(b.length+Number(q.id.slice(1))*b.charCodeAt(0))%11)
+function Select({label,value,options,onChange,placeholder='선택하세요'}:{label:string;value:string;options:string[];onChange:(v:string)=>void;placeholder?:string}){
+ return <label className="control"><span>{label}</span><select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>
+  <option value="">{placeholder}</option>{options.map(x=><option key={x}>{x}</option>)}
+ </select></label>
+}
+export function ReferencePane({q,expected,comparison}:{q:Question;expected?:Grid;comparison?:Grid}){
+ const [name,setName]=useState(q.tables[0])
+ const [mode,setMode]=useState<'data'|'fields'|'rules'|'result'>(q.kind==='sql'?'result':'data')
+ const t=tables[name]
+ const columns=t.fields.map(f=>f.name)
+ return <>
+  <div className="tabs" aria-label="자료 보기">
+   {(['data','fields','rules',...(q.kind==='sql'?['result']:[])] as typeof mode[]).map((tab,i)=>
+    <button key={tab} aria-pressed={tab===mode} className={tab===mode?'selected':''} onClick={()=>setMode(tab)}>{['샘플 데이터','필드 정의','참조 관계','기대 결과'][i]}</button>)}
+  </div>
+  {mode==='result'?<div className="pane-inner">{expected?<SqlGrid grid={expected}/>:<p className="muted">기대 결과 준비 중</p>}
+   {comparison&&<details><summary>비교용 INNER JOIN 결과</summary><SqlGrid grid={comparison}/></details>}</div>:
+  <div className="pane-inner">
+   <div className="table-tabs" aria-label="테이블">{q.tables.map(n=><button key={n} className={n===name?'selected':''} onClick={()=>setName(n)}>{n}</button>)}</div>
+   <div className="dataset-title"><Database size={15}/><strong>{t.label}</strong><span>{t.rows.length}행</span></div>
+   {mode==='data'&&<DataGrid columns={columns} rows={t.rows.map(r=>columns.map(c=>r[c]))}/>}
+   {mode==='fields'&&<DataGrid columns={['필드','자료형','길이','PK','의미']} rows={t.fields.map(f=>[f.name,f.type,f.length,f.key?'✓':'',f.label])}/>}
+   {mode==='rules'&&<div className="reference-rules">
+    <p>{t.rule}</p>
+    {t.refs.map(ref=><div className="rel-chip" key={ref.parent}><GitBranch size={15}/><div><strong>{name} → {ref.parent}</strong><small>{Object.entries(ref.mapping).map(([a,b])=>a+' → '+b).join(' · ')}{ref.optional?' · 선택':''}</small></div></div>)}
+    {!t.refs.length&&<p className="muted">이 테이블에서 나가는 참조가 없습니다.</p>}
+   </div>}
+   <p className="data-note">{name.startsWith('Z')?'교육용 가상 Z 테이블입니다.':'SAP Flight Model을 바탕으로 필요한 필드만 표시합니다. 샘플은 독립적으로 작성했습니다.'}</p>
+  </div>}
+ </>
+}
+function RowsEditor({name,rows,change}:{name:string;rows:Row[];change:(value:Row[])=>void}){
+ const fields=tables[name].fields
+ return <>
+  <p className="editor-help">샘플 행을 직접 수정하세요. 빈 입력은 실습에서 NULL로 처리합니다.</p>
+  <div className="table-scroll"><table className="editable"><thead><tr>{fields.map(f=><th key={f.name}>{f.name}</th>)}<th>삭제</th></tr></thead>
+   <tbody>{rows.map((row,index)=><tr key={index}>{fields.map(f=><td key={f.name}><input aria-label={`${index+1}행 ${f.name}`} type={f.type==='INT4'?'number':'text'} value={row[f.name]??''} placeholder="NULL"
+    onChange={e=>{const value=e.target.value;change(rows.map((r,i)=>i===index?{...r,[f.name]:value===''?null:f.type==='INT4'?Number(value):value}:r))}}/></td>)}
+    <td><button className="icon-btn" type="button" aria-label={`${index+1}행 삭제`} onClick={()=>change(rows.filter((_,i)=>i!==index))}><Trash2 size={15}/></button></td></tr>)}</tbody>
+  </table></div>
+  <button className="button small" onClick={()=>change([...rows,Object.fromEntries(fields.map(f=>[f.name,null]))])}><Plus size={15}/> 행 추가</button>
+ </>
+}
+function CellEditor({q,value,change}:{q:Question;value:string[];change:(value:string[])=>void}){
+ const t=tables[q.tables[0]]
+ return <div className="table-scroll"><table><thead><tr>{t.fields.map(f=><th key={f.name}>{f.name}</th>)}</tr></thead><tbody>
+  {t.rows.map((r,i)=><tr key={i}>{t.fields.map(f=>{const id=i+':'+f.name;return <td key={f.name}>
+   <button aria-label={`${i+1}행 ${f.name}: ${r[f.name]??'NULL'}`} aria-pressed={value.includes(id)} className={value.includes(id)?'cell selected':'cell'} onClick={()=>change(value.includes(id)?[]:[id])}>{r[f.name]??'NULL'}</button>
+  </td>})}</tr>)}
+ </tbody></table></div>
+}
+function RelationEditor({value,change,names,fieldsFor,showChild=false,showCheckField=false}:{value:Relation;change:(r:Relation)=>void;names:string[];fieldsFor?:(name:string)=>string[];showChild?:boolean;showCheckField?:boolean}){
+ const lookup=fieldsFor??((name:string)=>tables[name]?.fields.map(f=>f.name)??[])
+ const parents=tables[value.parent]?.fields.map(f=>f.name)??[]
+ return <div className="relation-editor">
+  <div className="controls">
+   {showChild?<Select label="FK 테이블" value={value.child} options={names} onChange={child=>change({...value,child,mapping:{}})}/>:<div className="control"><span>FK 테이블</span><strong>{value.child||'미선택'}</strong></div>}
+   <Select label="체크 테이블" value={value.parent} options={names} onChange={parent=>change({...value,parent,mapping:{}})}/>
+   {showCheckField&&<Select label="Check Field" value={value.checkField??''} options={lookup(value.child)} onChange={checkField=>change({...value,checkField})}/>}
+   <Select label="카디널리티" value={value.cardinality} options={cards} onChange={cardinality=>change({...value,cardinality})}/>
+  </div>
+  {value.parent&&value.child&&<div className="mapping-list">
+   {Object.entries(value.mapping).map(([from,to])=><div key={from} className="mapping"><code>{from}</code><span>→</span><code>{to}</code><button className="icon-btn" aria-label={from+' 매핑 삭제'} onClick={()=>{const mapping={...value.mapping};delete mapping[from];change({...value,mapping})}}><Trash2 size={14}/></button></div>)}
+   <MappingPicker key={value.parent+':'+value.child} sources={lookup(value.child).filter(f=>!Object.hasOwn(value.mapping,f))} targets={parents.filter(f=>!Object.values(value.mapping).includes(f))} add={(from,to)=>change({...value,mapping:{...value.mapping,[from]:to}})}/>
+  </div>}
+ </div>
+}
+function MappingPicker({sources,targets,add}:{sources:string[];targets:string[];add:(a:string,b:string)=>void}){
+ const [source,setSource]=useState('')
+ const [target,setTarget]=useState('')
+ return <div className="controls align-end">
+  <Select label="FK 필드" value={source} options={sources} onChange={setSource}/>
+  <Select label="체크 테이블 필드" value={target} options={targets} onChange={setTarget}/>
+  <button className="button small" disabled={!source||!target} onClick={()=>{add(source,target);setSource('');setTarget('')}}><Plus size={14}/> 매핑 추가</button>
+ </div>
+}
+function ErdEditor({q,value,change}:{q:Question;value:Design;change:(d:Design)=>void}){
+ const [name,setName]=useState('')
+ const board=useRef<HTMLDivElement>(null)
+ const marker=useId()
+ const [paths,setPaths]=useState<string[]>([])
+ useLayoutEffect(()=>{
+  const root=board.current
+  if(!root) return
+  function measure(){
+   if(!root) return
+   const boundary=root.getBoundingClientRect()
+   const elements=Object.fromEntries(Array.from(root.querySelectorAll<HTMLElement>('[data-entity]')).map(card=>[card.dataset.entity!,card.getBoundingClientRect()]))
+   setPaths(value.relations.flatMap(rel=>{
+    const a=elements[rel.child]
+    const b=elements[rel.parent]
+    if(!a||!b) return []
+    const x=a.left+a.width/2-boundary.left
+    const y=a.top-boundary.top
+    if(rel.child===rel.parent) return [`M ${x-12} ${y} C ${x-11} ${y-12}, ${x+12} ${y-12}, ${x+12} ${y-1}`]
+    if(Math.abs(a.top-b.top)<8){
+     const right=a.left<b.left
+     const start=(right?a.right:a.left)-boundary.left
+     const end=(right?b.left:b.right)-boundary.left+(right?-1:1)
+     return [`M ${start} ${y+a.height/2} L ${end} ${y+b.height/2}`]
+    }
+    const down=a.top<b.top
+    const start=(down?a.bottom:a.top)-boundary.top
+    const end=(down?b.top:b.bottom)-boundary.top+(down?-1:1)
+    const target=b.left+b.width/2-boundary.left
+    const mid=(start+end)/2
+    return [`M ${x} ${start} C ${x} ${mid}, ${target} ${mid}, ${target} ${end}`]
+   }))
+  }
+  measure()
+  const watcher=new ResizeObserver(measure)
+  watcher.observe(root)
+  root.querySelectorAll('[data-entity]').forEach(e=>watcher.observe(e))
+  return ()=>watcher.disconnect()
+ },[value.entities,value.relations])
+ const update=(entity:Entity)=>change({...value,entities:value.entities.map(e=>e.name===entity.name?entity:e)})
+ const remove=(name:string)=>change({entities:value.entities.filter(e=>e.name!==name),relations:value.relations.filter(r=>r.child!==name&&r.parent!==name)})
+ function move(index:number,offset:number){
+  const items=[...value.entities]
+  ;[items[index],items[index+offset]]=[items[index+offset],items[index]]
+  change({...value,entities:items})
+ }
+ return <>
+  <p className="editor-help">테이블 카드를 만들고 필드와 키를 지정하세요. 관계선은 FK 카드에서 체크 카드 방향입니다.</p>
+  <div className="controls align-end">
+   <Select label="추가할 테이블" value={name} options={q.tables.filter(t=>!value.entities.some(e=>e.name===t))} onChange={setName}/>
+   <button className="button small" disabled={!name} onClick={()=>{change({...value,entities:[...value.entities,{name,keys:[],fields:[]}]});setName('')}}><Plus size={15}/> 테이블 생성</button>
+  </div>
+  <div className="erd-board" ref={board}>
+   <svg className="erd-lines" aria-hidden="true">
+    <defs><marker id={marker} viewBox="0 0 8 7" refX="7" refY="3.5" markerWidth="5" markerHeight="5" orient="auto"><path d="M 0 0 L 8 3.5 L 0 7 Z" fill="#2469d2"/></marker></defs>
+    {paths.map((path,i)=><path d={path} key={i} fill="none" stroke="#2469d2" strokeWidth="1.6" markerEnd={`url(#${marker})`}/>)}
+   </svg>
+   {value.entities.map((entity,index)=><article className="erd-card" data-entity={entity.name} key={entity.name}>
+    <header><strong>{entity.name}</strong><span className="inline-actions">
+     <button className="icon-btn" aria-label={entity.name+' 위로 이동'} disabled={index===0} onClick={()=>move(index,-1)}><ArrowUp size={14}/></button>
+     <button className="icon-btn" aria-label={entity.name+' 아래로 이동'} disabled={index===value.entities.length-1} onClick={()=>move(index,1)}><ArrowDown size={14}/></button>
+     <button className="icon-btn" aria-label={entity.name+' 삭제'} onClick={()=>remove(entity.name)}><Trash2 size={14}/></button>
+    </span></header>
+    <button className="text-button" onClick={()=>update({...entity,fields:tables[entity.name].fields.map(f=>f.name)})}>문서 필드 모두 추가</button>
+    {tables[entity.name].fields.map(f=><div className="field-choice" key={f.name}>
+     <label><input type="checkbox" checked={entity.fields.includes(f.name)} onChange={()=>update({...entity,fields:toggle(entity.fields,f.name),keys:entity.keys.filter(k=>k!==f.name),unique:entity.unique?.filter(group=>!group.includes(f.name))})}/>{f.name}</label>
+     <label><input type="checkbox" aria-label={entity.name+' '+f.name+' PK'} disabled={!entity.fields.includes(f.name)} checked={entity.keys.includes(f.name)} onChange={()=>update({...entity,keys:toggle(entity.keys,f.name)})}/> PK</label>
+    </div>)}
+    {q.alternatives&&<UniquePicker entity={entity} update={update}/>}
+   </article>)}
+   {!value.entities.length&&<span className="muted">위에서 첫 번째 테이블 카드를 추가하세요.</span>}
+  </div>
+  {value.relations.map((r,i)=><section className="relation-block" key={i}>
+   <div className="rel-title"><GitBranch size={15}/><strong>{r.child||'FK 테이블'} <span className="path-arrow">⟶</span> {r.parent||'체크 테이블'}</strong><button className="icon-btn" aria-label={`관계 ${i+1} 삭제`} onClick={()=>change({...value,relations:value.relations.filter((_,j)=>i!==j)})}><Trash2 size={15}/></button></div>
+   <RelationEditor value={r} names={value.entities.map(e=>e.name)} fieldsFor={name=>value.entities.find(e=>e.name===name)?.fields??[]} showChild change={r=>change({...value,relations:value.relations.map((old,j)=>i===j?r:old)})}/>
+  </section>)}
+  <button className="button small" disabled={!value.entities.length} onClick={()=>change({...value,relations:[...value.relations,emptyRel()]})}><Plus size={15}/> 관계선 추가</button>
+ </>
+}
+function UniquePicker({entity,update}:{entity:Entity;update:(e:Entity)=>void}){
+ const [selection,setSelection]=useState<string[]>([])
+ const fields=selection.filter(f=>entity.fields.includes(f))
+ return <details className="rubric">
+  <summary>고유 제약</summary>
+  {(entity.unique??[]).map((group,i)=><div key={i} className="mapping"><code>{group.join(' + ')}</code><button className="icon-btn" aria-label={group.join('+')+' 고유 제약 삭제'} onClick={()=>update({...entity,unique:entity.unique?.filter((_,j)=>i!==j)})}><Trash2 size={13}/></button></div>)}
+  {entity.fields.map(field=><label className="field-choice" key={field}><span>{field}</span><input type="checkbox" checked={fields.includes(field)} onChange={()=>setSelection(toggle(fields,field))}/></label>)}
+  <button className="button small" disabled={!fields.length} onClick={()=>{update({...entity,unique:[...entity.unique??[],fields]});setSelection([])}}>고유 제약 추가</button>
+ </details>
+}
+function DdicEditor({q,value,change}:{q:Question;value:Ddic;change:(v:Ddic)=>void}){
+ const [status,setStatus]=useState('')
+ const patch=(next:Partial<Ddic>)=>{change({...value,...next,stage:undefined});setStatus('변경 사항을 저장하세요.')}
+ const modify=(index:number,data:Partial<DdicField>)=>patch({fields:value.fields.map((f,i)=>i===index?{...f,...data}:f)})
+ const config=q.solution as Ddic
+ const stages={saved:'저장됨',checked:'검사 통과',active:'활성화됨'}
+ function check(){
+  const issue=checkDdic(value)
+  setStatus(issue??'실습 객체 검사에 통과했습니다.')
+  if(!issue) change({...value,stage:'checked'})
+ }
+ return <>
+  <p className="editor-help">SE11 개념을 연습하는 교육용 시뮬레이터입니다.</p>
+  <div className="controls dd-settings">{Object.keys(config.settings).map(key=><Select key={key} label={key} options={settings[key]} value={value.settings[key]??''} onChange={v=>patch({settings:{...value.settings,[key]:v}})}/>)}</div>
+  <div className="table-scroll"><table className="editable ddic"><thead><tr><th>Field</th><th>Key</th><th>Data Element</th><th>Data Type</th><th>Length</th><th>삭제</th></tr></thead>
+   <tbody>{value.fields.map((f,i)=><tr key={i}>
+    <td><input aria-label={`Field ${i+1}`} value={f.name} onChange={e=>modify(i,{name:e.target.value.toUpperCase()})}/></td>
+    <td><input type="checkbox" aria-label={`Key ${i+1}`} checked={f.key} onChange={e=>modify(i,{key:e.target.checked})}/></td>
+    <td><input aria-label={`Data Element ${i+1}`} value={f.element} onChange={e=>modify(i,{element:e.target.value.toUpperCase()})}/></td>
+    <td><select aria-label={`Data Type ${i+1}`} value={f.type} onChange={e=>modify(i,{type:e.target.value})}><option value="">선택</option>{['CHAR','CLNT','NUMC','LANG','DATS','INT4'].map(t=><option key={t}>{t}</option>)}</select></td>
+    <td><input aria-label={`Length ${i+1}`} type="number" value={f.length||''} min="1" onChange={e=>modify(i,{length:Number(e.target.value)})}/></td>
+    <td><button className="icon-btn" aria-label={`필드 ${i+1} 삭제`} onClick={()=>patch({fields:value.fields.filter((_,j)=>i!==j)})}><Trash2 size={14}/></button></td>
+   </tr>)}</tbody></table></div>
+  <button className="button small" onClick={()=>patch({fields:[...value.fields,{name:'',key:false,element:'',type:'',length:0}]})}><Plus size={15}/> 필드 추가</button>
+  {config.foreign&&<RelationEditor value={value.foreign??emptyRel(q.tables[0])} names={q.tables} fieldsFor={()=>value.fields.map(f=>f.name).filter(Boolean)} change={foreign=>patch({foreign})}/>}
+  <div className="inline-actions dd-actions">
+   <button className="button small" onClick={()=>{change({...value,stage:'saved'});setStatus('객체 초안을 저장했습니다.')}}>저장</button>
+   <button className="button small" disabled={value.stage!=='saved'} onClick={check}>검사</button>
+   <button className="button small primary" disabled={value.stage!=='checked'} onClick={()=>{change({...value,stage:'active'});setStatus('실습 객체를 활성화했습니다.')}}>활성화</button>
+   {value.stage&&<span className="muted">{stages[value.stage]}</span>}
+  </div>
+  {status&&<p role="status" className="editor-help">{status}</p>}
+ </>
+}
+const keywords=/^(?:SELECT|FROM|AS|INNER|LEFT|RIGHT|OUTER|JOIN|ON|WHERE|IS|NULL|NOT|AND|OR|INTO|TABLE|ORDER|GROUP|BY|DISTINCT|ASC|DESC|ASCENDING|DESCENDING|COUNT|SUM|AVG|MIN|MAX|@DATA)$/i
+function CodeEditor({value,change,submit}:{value:string;change:(s:string)=>void;submit:()=>void}){
+ const input=useRef<HTMLTextAreaElement>(null)
+ const highlight=useRef<HTMLPreElement>(null)
+ const numbers=useRef<HTMLDivElement>(null)
+ const [copied,setCopied]=useState('')
+ function insert(text:string,start:number,end:number){
+  change(value.slice(0,start)+text+value.slice(end))
+  requestAnimationFrame(()=>input.current?.setSelectionRange(start+text.length,start+text.length))
+ }
+ function keys(e:KeyboardEvent<HTMLTextAreaElement>){
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();submit();return}
+  const {selectionStart:start,selectionEnd:end}=e.currentTarget
+  if(e.key==='Tab'&&!e.shiftKey&&start===end&&value.slice(value.lastIndexOf('\n',start-1)+1,start).trim()===''){e.preventDefault();insert('  ',start,end)}
+  if(e.key==='Enter'){e.preventDefault();const previous=value.slice(0,start).split('\n').at(-1)??'';insert('\n'+(previous.match(/^\s*/)?.[0]??''),start,end)}
+ }
+ return <>
+  <div className="code-shell">
+   <div className="code-toolbar"><strong>ABAP SQL</strong><span className="inline-actions">
+    <button className="icon-btn" aria-label="SQL 코드 복사" onClick={async()=>{try{await navigator.clipboard.writeText(value);setCopied('복사됨')}catch{setCopied('이 브라우저에서 클립보드를 사용할 수 없습니다.')}}}><Copy size={15}/></button>
+    <button className="icon-btn" aria-label="SQL 코드 초기화" onClick={()=>{change('');setCopied('')}}><RotateCcw size={15}/></button>
+   </span></div>
+   <div className="code-body">
+    <div className="line-nums" ref={numbers} aria-hidden="true">{value.split('\n').map((_,i)=><div key={i}>{i+1}</div>)}</div>
+    <div className="code-area">
+     <pre aria-hidden="true" ref={highlight}>{value.split(/('(?:''|[^'])*'|@?[A-Za-z_][A-Za-z0-9_]*)/g).map((part,i)=><span className={keywords.test(part)?'keyword':part.startsWith("'")?'literal':undefined} key={i}>{part}</span>)}{'\n'}</pre>
+     <textarea ref={input} aria-label="ABAP SQL 코드" placeholder="SELECT ..." spellCheck={false} wrap="off" value={value} onKeyDown={keys} onChange={e=>change(e.target.value)} onScroll={e=>{if(highlight.current){highlight.current.scrollTop=e.currentTarget.scrollTop;highlight.current.scrollLeft=e.currentTarget.scrollLeft}if(numbers.current)numbers.current.scrollTop=e.currentTarget.scrollTop}}/>
+    </div>
+   </div>
+  </div>
+  {copied&&<p role="status" className="editor-help">{copied}</p>}
+  <details className="editor-help"><summary>SQL 지원 범위 · Ctrl + Enter 채점</summary>브라우저 SQLite에서 단일 읽기 전용 SELECT를 실행합니다. 공백 또는 쉼표로 구분한 투영, ~ 별칭, INTO TABLE itab / @itab / @DATA(itab), INNER·LEFT·RIGHT JOIN, WHERE, GROUP BY, ORDER BY와 기본 집계를 지원합니다. 클라이언트 의존 테이블은 100번만 사용합니다. 이 화면은 SAP 구문 검사기가 아닙니다. 중첩 SELECT, FULL OUTER JOIN, 일반 호스트 변수와 클라이언트 전환은 실습 범위 밖입니다.
+   <p>ABAP 7.40 SP05부터 쉼표 목록, 호스트 변수의 @, RIGHT OUTER JOIN을 지원합니다. SELECT 끝의 INTO와 INTO의 @DATA 선언은 7.40 SP08부터 지원합니다.</p>
+   <a href="https://github.com/SAP-samples/abap-cheat-sheets/blob/main/33_ABAP_Release_News.md" target="_blank" rel="noreferrer">SAP 릴리스 자료 ↗</a>
+  </details>
+ </>
+}
+export function Editor({q,value,change,submit}:{q:Question;value:Answer;change:(v:Answer)=>void;submit:()=>void}){
+ switch(q.kind){
+  case 'rows':return <RowsEditor name={q.focus!} rows={value as Row[]} change={change}/>
+  case 'cell':return <CellEditor q={q} value={value as string[]} change={change}/>
+  case 'fk':return <RelationEditor names={q.tables} value={value as Relation} change={change} showCheckField={Boolean((q.solution as Relation).checkField)}/>
+  case 'erd':return <ErdEditor q={q} value={value as Design} change={change}/>
+  case 'ddic':return <DdicEditor q={q} value={value as Ddic} change={change}/>
+  case 'sql':return <CodeEditor value={value as string} change={change} submit={submit}/>
+  case 'match':return <div className="match-list">{q.entries?.map(entry=><Select key={entry} label={entry} options={ordered(q)} value={(value as Record<string,string>)[entry]??''} onChange={v=>{
+   const matches={...value as Record<string,string>}
+   if(v) matches[entry]=v
+   else delete matches[entry]
+   change(matches)
+  }}/>)}</div>
+  case 'cardinality':return <div className="card-options" role="group" aria-label="카디널리티 선택">{cards.map(c=><button type="button" key={c} className={value===c?'selected':''} aria-pressed={value===c} onClick={()=>change(c)}>{c}</button>)}</div>
+  default:{
+   const multiple=q.kind==='multi'||q.kind==='key'
+   const options=q.kind==='key'?tables[q.focus!].fields.map(f=>f.name):ordered(q)
+   return <div className="option-list">{options.map(option=>{
+    const checked=multiple?(value as string[]).includes(option):value===option
+    return <label className={checked?'selected':''} key={option}>
+     <input type={multiple?'checkbox':'radio'} name={q.id} value={option} checked={checked} onChange={()=>change(multiple?toggle(value as string[],option):option)}/>{option}
+    </label>
+   })}</div>
+  }
+ }
+}

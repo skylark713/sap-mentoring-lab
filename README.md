@@ -1,1 +1,51 @@
-# sap-mentoring-lab
+# SAP ABAP Dictionary Mentoring Lab
+
+SAP CODE ACADEMY 2기 교육생을 위한 한국어 실습 웹사이트다. Q001–Q105에서 관계형 데이터 모델링, 키와 참조 무결성, ERD, ABAP Dictionary, JOIN을 학습한다. 항공 예약, 사원, 수강 신청, ERP 판매 데이터를 사용한다. 샘플 데이터는 독립적으로 만들었으며 모든 Z 테이블은 교육용 가상 테이블이다.
+
+React·TypeScript·Vite 앱과 SQLite WASM이 브라우저에서 실행된다. 학습 기록과 작성 중인 답안은 해당 브라우저의 LocalStorage에 저장된다. 로그인, 백엔드, DB 서버 및 API 키가 필요 없다.
+
+## 로컬 실행
+
+Node.js 24를 권장한다.
+
+```bash
+npm ci
+npm run dev
+```
+
+Vite가 안내하는 주소를 브라우저에서 연다. 배포용 빌드를 확인하려면 다음을 실행한다.
+
+```bash
+npm run build
+npm run preview
+```
+
+## 교육용 시뮬레이터 범위
+
+- 행 편집기는 PK 중복과 필수 FK 참조를 검사한다. 빈 입력을 SQL NULL로 처리한다. DDIC의 자료형별 ABAP 초기값은 별도 개념이다.
+- ERD에서 카드, 필드, PK 및 FK를 구성하고 카드를 이동할 수 있다. Q102에서는 두 가지 키 설계와 UNIQUE 관계를 채점한다.
+- DDIC 화면은 SE11의 개념을 연습한다. 저장한 초안을 검사하고 활성화할 수 있다. 결과 상태는 이 앱 안의 시뮬레이션 상태다.
+- SQL 편집기는 브라우저에서 SELECT 한 문장을 실행한다. 이전 스타일의 공백 구분 투영과 `INTO TABLE itab`, 쉼표 구분 투영과 `INTO TABLE @itab` 및 `@DATA(itab)`를 지원한다. INNER·LEFT·RIGHT JOIN, WHERE, GROUP BY, ORDER BY, 기본 집계에 한정된다. 클라이언트 의존 테이블은 클라이언트 100으로 제한한다. 결과의 열 위치와 중복 행 수를 비교하며 행 순서와 별칭은 자유다. [SQL 문법과 기술 검증 범위](VALIDATION_REPORT.md)
+- 실습 피드백은 교육용이다. DDIC 외래 키와 카디널리티 메타데이터를 실제 SAP 시스템의 DB 제약 또는 쓰기 경로 검사로 해석해서는 안 된다.
+
+## 문제은행 수정 및 새 문제 추가
+
+1. [Chapter별 문제은행](src/bank)을 연다. 공통 타입과 생성 함수는 [schema.ts](src/bank/schema.ts), 테이블 정의는 [models.ts](src/models.ts)에 있다.
+2. ID와 난이도를 정하고 업무 요구사항, 수행 과제, 단계별 힌트, 정답·대표 오답, 피드백, 해설을 입력한다. 자료 정의와 샘플 행은 `tables` 목록에서 참조한다. 필요하면 `extraData`로 이 문제에 맞는 반례를 지정한다.
+3. 새 파일의 Chapter를 [문제은행 진입점](src/bank/index.ts)에 등록한다. 동등한 ERD의 경우 `alternatives`에 답안을 선언한다. SQL의 경우 정답과 오답이 추가 데이터에서도 변별되는지 확인한다.
+4. 문제 수나 배분을 바꾸는 경우 [은행 검증 테스트](tests/bank.test.ts)의 분포 표와 [검증 보고서](VALIDATION_REPORT.md)를 함께 수정한다.
+
+## 테스트
+
+```bash
+npm test
+npm run build
+npx playwright install chromium
+npm run test:browser
+```
+
+Playwright는 빌드된 앱을 `/sap-mentoring-lab/` 아래에서 제공하고 데스크톱 및 모바일 화면을 테스트한다. 설치된 Chromium을 쓰려면 `SAP_CHROMIUM_PATH`에 해당 실행 파일 경로를 지정한다.
+
+## GitHub Pages 배포
+
+GitHub 저장소의 **Settings → Pages → Build and deployment → Source**에서 **GitHub Actions**를 선택한다. `main` 브랜치에 변경이 반영되면 [Pages 워크플로](.github/workflows/pages.yml)가 테스트와 빌드를 실행하고 정적 산출물을 배포한다. **Actions → Test and deploy GitHub Pages → deploy** 또는 **Settings → Pages**에서 실제 URL을 확인할 수 있다. 기본 프로젝트 URL은 `https://skylark713.github.io/sap-mentoring-lab/`이다. Vite는 상대 경로로 자산을 생성하고 앱은 단일 페이지 경로를 사용한다.
