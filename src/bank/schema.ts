@@ -23,6 +23,7 @@ export type Question<K extends ExerciseType = ExerciseType> = {
  tables:string[]; hints:[string,string]; explanation:string; concept:string; resource:string;
  kind:K; solution:Payloads[K]; alternatives?:Payloads[K][]; wrong:Payloads[K]; criteria:string; error:string;
  options?:string[]; entries?:string[]; focus?:string; related?:string[];
+ steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>;
  extraData:Record<string, Row[]>;
 }
 export const docs = {
@@ -35,7 +36,8 @@ export const docs = {
 type Base = [number,Level,string,string,string[],string,string,string,string,string]
 export type Config<K extends ExerciseType> = {
  solution:Payloads[K]; alternatives?:Payloads[K][]; wrong:Payloads[K]; criteria:string; error:string;
- options?:string[]; entries?:string[]; focus?:string; related?:string[]; extraData?:Record<string, Row[]>
+ options?:string[]; entries?:string[]; focus?:string; related?:string[];
+ steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>; resource?:string; extraData?:Record<string, Row[]>
 }
 export function problem<K extends ExerciseType>(chapter:number, kind:K, data:Base, config:Config<K>):Question<K> {
  const [number,level,title,goal,names,context,task,hint1,hint2,explanation] = data

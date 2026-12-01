@@ -9,6 +9,7 @@ import { blank,grade,type Grade } from './grade'
 import { makeSqlEngine,type Grid } from './sql'
 import { models,tables,type Row } from './models'
 import { attempt,completed,emptyEntry,initial,persist,restore,type Entry } from './storage'
+import { ChapterStudy } from './learning/ChapterStudy'
 import './styles.css'
 
 const kindNames:Record<Question['kind'],string>={choice:'객관식',multi:'다중 선택',match:'용어 연결',cell:'데이터 셀 선택',rows:'데이터 편집',key:'키 필드 선택',fk:'외래 키 설정',erd:'ERD 편집기',cardinality:'카디널리티 설정',ddic:'DDIC 시뮬레이터',sql:'SQL 에디터'}
@@ -75,7 +76,8 @@ function Lab({q,entry,update,previous,next,position,total}:{q:Question;entry:Ent
   let current=true
   if(q.kind==='sql'){
    void execute(q,q.solution as string).then(grid=>{if(current)setExpected(grid)},()=>{})
-   if(q.id==='Q088') void execute(q,q.wrong as string).then(grid=>{if(current)setComparison(grid)},()=>{})
+   const comparisonQuery=q.comparison?.query??(q.id==='Q088'?q.wrong as string:undefined)
+   if(comparisonQuery) void execute(q,comparisonQuery).then(grid=>{if(current)setComparison(grid)},()=>{})
   }
   return ()=>{current=false;action.current++}
  },[q])
@@ -95,6 +97,16 @@ function Lab({q,entry,update,previous,next,position,total}:{q:Question;entry:Ent
   setBusy(false)
   update(e=>attempt(e,graded))
  }
+ function reviewConcept(){
+  setModal(undefined)
+  requestAnimationFrame(()=>{
+   const study=document.querySelector<HTMLDetailsElement>('#chapter-study')
+   if(!study) return
+   study.open=true
+   study.querySelector('summary')?.focus({preventScroll:true})
+   study.scrollIntoView({block:'start'})
+  })
+ }
  function reveal(which:'answer'|'explanation'){
   update(e=>({...e,revealed:true}))
   setModal(which)
@@ -106,10 +118,11 @@ function Lab({q,entry,update,previous,next,position,total}:{q:Question;entry:Ent
     {entry.solved?<span className="done-tag"><Check size={13}/> 직접 해결</span>:entry.assisted?<span className="kind-tag">해설 확인 후 완료</span>:null}</div>
    <h1>{q.title}</h1><p>{q.goal}</p>
   </section>
+  <ChapterStudy chapter={q.chapter}/>
   <div className="lab-columns">
    <section className="panel reference-panel" aria-label="문제 설명 및 자료">
     <header className="panel-header"><span className="section-icon"><BookOpen size={17}/></span><div><h2>문제 설명</h2><p>업무 사례와 실습 데이터</p></div></header>
-    <div className="mission"><h3>업무 요구사항</h3><p>{q.context}</p><div className="task"><ClipboardCheck size={17}/><div><h3>수행 과제</h3><p>{q.task}</p></div></div></div>
+    <div className="mission"><h3>업무 요구사항</h3><p>{q.context}</p><div className="task"><ClipboardCheck size={17}/><div><h3>수행 과제</h3><p>{q.task}</p></div></div>{q.steps&&<details className="learning-steps"><summary>풀이 단계</summary><ol>{q.steps.map(step=><li key={step}>{step}</li>)}</ol></details>}</div>
     <div className="section-divider"><h3><Database size={16}/> 참고 데이터</h3><span>{modelName(q)}</span></div>
     <ReferencePane q={q} expected={expected} comparison={comparison}/>
    </section>
@@ -118,7 +131,7 @@ function Lab({q,entry,update,previous,next,position,total}:{q:Question;entry:Ent
     <div className="practice-body">
      <p className="practice-task">{q.task}</p>
      <Editor key={resetVersion} q={q} value={answer} change={change} submit={()=>void submit()}/>
-     {entry.hints>0&&<aside className="hint-box"><strong><Lightbulb size={16}/> 학습 힌트</strong><ol>{q.hints.slice(0,entry.hints).map(h=> <li key={h}>{h}</li>)}</ol></aside>}
+     {entry.hints>0&&<aside className="hint-box"><strong><Lightbulb size={16}/> 학습 힌트</strong><ol>{q.hints.slice(0,entry.hints).map((h,i)=> <li key={h}><b>{i===0?'분석 관점':'해결 방향'}</b> · {h}</li>)}</ol></aside>}
      {feedback&&<section role="status" className={'feedback '+feedback.state}>
       <strong>{feedback.state==='correct'?'정답입니다':feedback.state==='partial'?'부분 정답':feedback.state==='empty'?'입력 필요':'다시 확인해 보세요'}</strong>
       <p>{feedback.message}</p>{feedback.grid&&<><h3>실행 결과 · {feedback.grid.values.length}행</h3><SqlGrid grid={feedback.grid}/></>}
@@ -140,8 +153,14 @@ function Lab({q,entry,update,previous,next,position,total}:{q:Question;entry:Ent
    <button className="button" disabled={!next} onClick={next}>다음 문제 <ArrowRight size={16}/></button>
   </nav>
   {modal&&<Modal label={modal==='answer'?'정답 및 허용 조건':'정답 해설'} close={()=>setModal(undefined)}>
-   <div className="modal-content">
-    {modal==='answer'?<><Solution q={q}/><p>{q.criteria}</p></>:<><p>{q.explanation}</p><h3>흔한 오류</h3><p>{q.error}</p><h3>관련 SAP 개념</h3><p>{q.concept}</p><a href={q.resource} target="_blank" rel="noreferrer">SAP 학습자료 열기 ↗</a></>}
+   <div className="modal-content answer-reasoning">
+    {modal==='answer'&&<><Solution q={q}/><h3>채점 기준</h3><p>{q.criteria}</p></>}
+    <h3>무엇을 해결하나요?</h3><p>{q.goal}</p>
+    <h3>답을 도출하는 과정</h3><p>{q.explanation}</p>
+    <h3>흔한 오류와 점검 방법</h3><p>{q.error}</p>
+    {q.kind==='sql'&&expected&&<><h3>기본 데이터의 실행 결과</h3><SqlGrid grid={expected}/></>}
+    <h3>관련 기초 개념</h3><p><button className="text-button" onClick={reviewConcept}>{q.concept} 사전 개념 학습 열기</button></p>
+    <a href={q.resource} target="_blank" rel="noreferrer">SAP 학습자료 열기 ↗</a>
    </div>
   </Modal>}
  </>

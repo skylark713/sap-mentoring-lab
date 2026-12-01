@@ -6,6 +6,7 @@ import { bank } from '../src/bank'
 import { cards,chapters,levels,type Ddic,type Design,type Relation } from '../src/bank/schema'
 import { blank,checkDdic,checkRows,grade } from '../src/grade'
 import { models,primary,tables,type Row } from '../src/models'
+import { lessons } from '../src/learning/chapters'
 import { equalGrid,makeSqlEngine,translate } from '../src/sql'
 import { attempt,completed,emptyEntry,initial,persist,restore } from '../src/storage'
 
@@ -127,12 +128,14 @@ test('학습 상태 저장, 복원, 오답 수, 직접 해결과 정답 공개 �
  assert.equal(attempt(direct,{state:'empty',message:''}),direct)
 })
 
-test('9개 SQL 기준 결과를 명세의 행으로 독립 검증',async()=>{
+test('11개 SQL 기준 결과를 명세의 행으로 독립 검증',async()=>{
  const expected={
+  Q086:[['00000001',120,'김하늘'],['00000002',120,'이바다'],['00000001',90,'김하늘']],
   Q087:[['O01','한강상사'],['O02','한강상사'],['O03','바다유통']],
   Q088:[['K01','O01'],['K01','O02'],['K02','O03'],['K03',null]],
   Q089:[['E01','CARD-1'],['E02',null],['E03','CARD-3']],
   Q091:[['KA','20261101','00000001',120],['KA','20261101','00000002',120],['BA','20261101','00000001',90]],
+  Q092:[['O01',2,2],['O02',1,1],['O03',1,0]],
   Q093:[['00000001','김하늘','서울'],['00000002','이바다','서울'],['00000001','김하늘','부산']],
   Q094:[['K01',2,8]],
   Q095:[['M01','나사'],['M02','와셔'],['M03',null]],
@@ -144,4 +147,119 @@ test('9개 SQL 기준 결과를 명세의 행으로 독립 검증',async()=>{
   const actual=await execute(q,q.solution as string)
   assert.ok(equalGrid(actual,{columns:values[0].map(()=>''),values}),id)
  }
+})
+
+test('9개 챕터가 사전 학습 전체를 제공하고 01에서 Client와 MANDT를 설명한다',()=>{
+ assert.deepEqual(Object.keys(lessons).map(Number),chapters.map((_,index)=>index+1))
+ assert.ok(lessons[1].some(lesson=>lesson.title.includes('Client와 MANDT')))
+ assert.ok(lessons[4].some(lesson=>lesson.how.includes('1:CN')))
+ for(const parts of Object.values(lessons)){
+  assert.ok(parts.length)
+  for(const {example,...sections} of parts){
+   assert.equal(Object.keys(sections).length,8)
+   assert.ok(Object.values(sections).every(text=>text.trim().length>0))
+   assert.ok(example.caption&&example.rows.length&&example.rows.every(row=>row.length===example.columns.length))
+  }
+ }
+})
+
+test('Q030·Q033은 부모 키 누락과 0건을 배제하는 카디널리티를 거부한다',async()=>{
+ for(const id of ['Q030','Q033']){
+  const q=get(id)
+  const relation=q.solution as Relation
+  assert.equal((await grade(q,{...relation,cardinality:'1:N'})).state,'partial')
+  const missing={...relation.mapping}
+  delete missing[Object.keys(missing)[0]]
+  assert.notEqual((await grade(q,{...relation,mapping:missing})).state,'correct')
+ }
+})
+
+test('Q081–Q083은 기존 키, 접근 경로, 검색과 반환의 업무 조건을 채점한다',async()=>{
+ const q081=get('Q081')
+ const q082=get('Q082')
+ const q083=get('Q083')
+ const sub=(q:ReturnType<typeof get>,settings:Record<string,string>)=>{
+  const answer=q.solution as Ddic
+  return grade(q,{...answer,settings:{...answer.settings,...settings}})
+ }
+ assert.notEqual((await sub(q081,{Buffering:'Generic'})).state,'correct')
+ assert.notEqual((await sub(q082,{IndexFields:'DEPT_ID,MANDT'})).state,'correct')
+ assert.notEqual((await sub(q082,{IndexUniqueness:'유일'})).state,'correct')
+ assert.notEqual((await sub(q083,{Return:'DEPT_NAME'})).state,'correct')
+ assert.notEqual((await sub(q083,{Source:'ZEMPLOYEE'})).state,'correct')
+ assert.notEqual((await sub(q083,{SearchBy:'DEPT_ID'})).state,'correct')
+ assert.notEqual((await sub(q083,{Display:'DEPT_NAME'})).state,'correct')
+})
+
+test('Q086·Q092는 단계와 구문법·신문법 코드, 실제 결과 확인을 지원한다',async()=>{
+ assert.equal(bank.filter(q=>q.chapter===8&&q.kind==='sql').length,9)
+ const q086=get('Q086')
+ const modern=q086.solution as string
+ const legacy=modern.replace('b~bookid, f~seatsmax, c~name FROM','b~bookid f~seatsmax c~name INTO TABLE lt_output FROM')
+  .replace(' INTO TABLE @DATA(result).','.')
+ assert.ok(q086.steps?.length)
+ assert.equal((await grade(q086,legacy,execute)).state,'correct')
+ const q092=get('Q092')
+ assert.ok(q092.steps?.length)
+ const alternate=(q092.solution as string).replaceAll('h~','x~').replace(' AS h ',' AS x ').replace('GROUP BY x~order_id','GROUP BY x~order_id ORDER BY x~order_id DESCENDING')
+ assert.equal((await grade(q092,alternate,execute)).state,'correct')
+ const raw=await execute(q092,q092.comparison!.query)
+ assert.equal(raw.values.length,4)
+ assert.ok(raw.values.some(([order,number])=>order==='O03'&&number===null))
+ assert.equal((await grade(q092,q092.wrong,execute)).state,'wrong')
+})
+
+test('Q102의 모든 정답은 두 종류의 중복을 금지하며 다른 클라이언트의 카드 재사용을 허용한다',async()=>{
+ const q=get('Q102')
+ for(const accepted of [q.solution,...q.alternatives??[]] as Design[]){
+  const card=accepted.entities.find(e=>e.name==='ZEMP_CARD')!
+  const claims=[card.keys,...card.unique??[]]
+  const base:Row={MANDT:'100',EMP_ID:'E01',CARD_NO:'CARD-1'}
+  function collides(row:Row){return claims.some(fields=>fields.every(field=>row[field]===base[field]))}
+  assert.ok(collides({...base,EMP_ID:'E03'}))
+  assert.ok(collides({...base,CARD_NO:'CARD-9'}))
+  assert.equal(collides({...base,MANDT:'200'}),false)
+  assert.equal((await grade(q,accepted)).state,'correct')
+  const draft=structuredClone(accepted)
+  const draftCard=draft.entities.find(e=>e.name==='ZEMP_CARD')!
+  draftCard.unique=[]
+  assert.match((await grade(q,draft)).message,/고유성 제약 누락/)
+  draftCard.unique=[card.unique![0].filter(field=>field!=='MANDT')]
+  assert.match((await grade(q,draft)).message,/고유성 제약 누락/)
+  draftCard.unique=[...card.unique!,[...card.keys]]
+  assert.equal((await grade(q,draft)).state,'correct')
+  draftCard.keys=['MANDT','EMP_ID','CARD_NO']
+  assert.notEqual((await grade(q,draft)).state,'correct')
+ }
+ const wrongCardinality=structuredClone(q.solution as Design)
+ wrongCardinality.relations.find(r=>r.child==='ZEMP_CARD')!.cardinality='1:1'
+ assert.match((await grade(q,wrongCardinality)).message,/카디널리티/)
+ const wrongDestination=structuredClone(q.solution as Design)
+ wrongDestination.relations.find(r=>r.child==='ZEMP_CARD')!.parent='ZDEPARTMENT'
+ assert.notEqual((await grade(q,wrongDestination)).state,'correct')
+})
+
+test('Q103은 중복 직결선, Q105는 번역 키와 초안의 잘못된 최소값을 거부한다',async()=>{
+ const q103=get('Q103')
+ assert.notEqual((await grade(q103,q103.wrong)).state,'correct')
+ const q105=get('Q105')
+ assert.notEqual((await grade(q105,q105.wrong)).state,'correct')
+ const wrong=structuredClone(q105.solution as Design)
+ wrong.relations.find(r=>r.child==='ZORDER_I'&&r.parent==='ZORDER_H')!.cardinality='1:N'
+ assert.match((await grade(q105,wrong)).message,/카디널리티/)
+})
+
+test('단계형 SQL로 전환한 문제의 이전 시도·완료와 새 SQL 초안은 보존한다',()=>{
+ const old={...emptyEntry,solved:true,attempts:3,hints:2,wrong:1}
+ const read=(entries:Record<string,typeof emptyEntry>)=>restore({getItem:()=>JSON.stringify({last:'Q092',entries})})
+ const migrated=read({Q086:{...old,draft:['SBOOK']},Q092:{...old,draft:'4행'}})
+ assert.equal(migrated.last,'Q092')
+ for(const id of ['Q086','Q092']){
+  assert.equal(migrated.entries[id].draft,undefined)
+  assert.equal(migrated.entries[id].attempts,3)
+  assert.equal(migrated.entries[id].solved,true)
+  assert.equal(migrated.entries[id].hints,2)
+ }
+ const sql=get('Q092').solution as string
+ assert.equal(read({Q092:{...old,draft:sql}}).entries.Q092.draft,sql)
 })
