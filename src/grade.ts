@@ -78,6 +78,7 @@ export function checkDdic(ddic:Ddic):string|undefined {
  }
 }
 export function blank(q:Question):Answer {
+ if(q.starter!==undefined) return structuredClone(q.starter)
  switch(q.kind){
   case 'key':case 'multi':case 'cell':return []
   case 'match':return {}
@@ -125,7 +126,14 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
    const candidates=[...t.rows,...q.extraData[q.focus!]??[]].map(row=>json(values.map(key=>row[key])))
    if(new Set(candidates).size!==candidates.length) return mismatch(false,'선택한 키 값이 같은 행이 두 개 이상 있습니다. 업무에서 한 행을 고유하게 찾는 조합인지 확인하세요.')
   }
-  return sameSet(values,expected)?correct():mismatch(values.some(v=>expected.includes(v)))
+  if(sameSet(values,expected)) return correct()
+  if(q.kind==='multi'&&values.some(v=>expected.includes(v))){
+   const missing=expected.some(v=>!values.includes(v))
+   const extra=values.some(v=>!expected.includes(v))||new Set(values).size!==values.length
+   return mismatch(true,(missing&&extra?'맞는 선택지가 일부 빠졌고 조건에 맞지 않는 항목도 포함했습니다.':
+    missing?'조건을 만족하는 항목이 더 있습니다.':'조건을 만족하지 않는 항목도 선택했습니다.')+' '+q.error)
+  }
+  return mismatch(values.some(v=>expected.includes(v)))
  }
  if(q.kind==='match'){
   const expected=q.solution as Record<string,string>
@@ -144,7 +152,7 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
   const a=answer as Design
   const candidates=[q.solution,...q.alternatives??[]] as Design[]
   if(a.entities.some(e=>!e.keys.length||new Set(e.keys).size!==e.keys.length||e.keys.some(k=>!e.fields.includes(k))))
-   return mismatch(true,'각 카드의 Primary Key는 추가한 필드에서 구별되는 최소 조합으로 선택하세요.')
+   return mismatch(true,'각 테이블의 기본 키는 추가한 필드에서 구별되는 최소 조합으로 선택하세요.')
   for(const [name,required] of Object.entries(q.requiredUnique??{})){
    const entity=a.entities.find(e=>e.name===name)
    if(!entity) continue
@@ -153,7 +161,7 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
    if(missing) return mismatch(true,`고유성 제약 누락: ${name}의 ${missing.join(' + ')}를 PK 또는 UNIQUE로 보장하세요.`)
   }
   const valid=a.relations.every(r=>!relationIssue(r,a.entities.find(t=>t.name===r.child)?.fields??[],a.entities.find(t=>t.name===r.parent)?.keys??[]))
-  if(!valid) return mismatch(true,'관계가 가리키는 카드와 모든 체크 키의 매핑을 확인하세요.')
+  if(!valid) return mismatch(true,'관계가 가리키는 테이블과 원본 키 매핑을 확인하세요.')
   const entities=(items:Design['entities'])=>items.map(t=>{
    // Stating the primary key again as UNIQUE does not change what the design allows.
    const unique=(t.unique??[]).filter(group=>!group.every(f=>t.fields.includes(f))||!t.keys.every(k=>group.includes(k)))
@@ -178,5 +186,5 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
   if(json(fields)!==json(e.fields)) return mismatch(true,'필드의 순서, 식별 키, 데이터 요소, 타입과 길이를 다시 확인하세요.')
   return json({...a,fields})===json(e)?correct():mismatch(true,'체크 테이블과 외래 키 설정을 다시 확인하세요.')
  }
- return answer===q.solution?correct():mismatch()
+ return answer===q.solution?correct():mismatch(false,q.optionReasons?.[String(answer)]??q.error)
 }

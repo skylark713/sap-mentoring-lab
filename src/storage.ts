@@ -5,12 +5,14 @@ import type { Grade } from './grade'
 export type Entry = {
  draft?:Answer; attempts:number; wrong:number; hints:number; revealed:boolean
  solved:boolean; assisted:boolean; legacyCompleted?:boolean
+ revision?:number; previous?:Omit<Entry,'previous'>
 }
 export type Progress = { last:string; entries:Record<string,Entry> }
 export const storageKey='sap-mentoring-lab-v1'
 export const initial:Progress={last:bank[0].id,entries:{}}
 export const emptyEntry:Entry={attempts:0,wrong:0,hints:0,revealed:false,solved:false,assisted:false}
 const validIds=new Set(bank.map(q=>q.id))
+const revisions=new Map(bank.filter(q=>q.revision).map(q=>[q.id,q.revision!]))
 const retiredIds=new Set(Array.from({length:8},(_,i)=>'Q'+String(i+1).padStart(3,'0')))
 const oldCountChoices=['4행','3행','2행','6행']
 
@@ -20,11 +22,20 @@ function migrated(parsed:Progress):Progress{
  for(const [id,entry] of Object.entries(parsed.entries)){
   if(!entry||(!validIds.has(id)&&!retiredIds.has(id))) continue
   const prior=entry as Entry & {completed?:boolean}
+  const wasLegacyComplete=prior.completed&&!prior.solved&&!prior.assisted
+  const revision=revisions.get(id)
+  if(revision&&prior.revision!==revision){
+   const {previous,...history}=prior
+   const historical={...emptyEntry,...history}
+   if(wasLegacyComplete) historical.legacyCompleted=true
+   entries[id]={...emptyEntry,revision,previous:previous??historical}
+   continue
+  }
   const obsoleteSqlDraft=(id==='Q086'&&Array.isArray(prior.draft))||
    (id==='Q092'&&typeof prior.draft==='string'&&oldCountChoices.includes(prior.draft))
   entries[id]={...emptyEntry,...prior}
   if(obsoleteSqlDraft) delete entries[id].draft
-  if(prior.completed&&!prior.solved&&!prior.assisted) entries[id].legacyCompleted=true
+  if(wasLegacyComplete) entries[id].legacyCompleted=true
  }
  return {last:validIds.has(parsed.last)?parsed.last:initial.last,entries}
 }

@@ -96,7 +96,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
    <section className="panel reference-panel" aria-label="문제 설명 및 자료" hidden={wide}>
     <header className="question-intro">
      <div className="badges"><span className="qid">{q.displayId}</span><span className={'difficulty level-'+levels.indexOf(q.level)}>{q.level}</span><span className="kind-tag">{kindNames[q.kind]}</span>
-      <span className={completed(entry)?'done-tag':'status-tag'}>{status}</span></div>
+      <span className={completed(entry)?'done-tag':'status-tag'}>{status}</span>{entry.previous&&(completed(entry.previous)||entry.previous.attempts>0)&&<span className="status-tag">이전 버전 기록 보관</span>}</div>
      <h1>{q.title}</h1>
     </header>
     <div className="mission">
@@ -104,7 +104,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
      {!compactPrompt&&<p className="mission-task"><strong>과제</strong> {q.task}</p>}
      {q.steps&&<details className="learning-steps"><summary>풀이 단계</summary><ol>{q.steps.map(step=><li key={step}>{step}</li>)}</ol></details>}
     </div>
-    <ReferencePane q={q} expected={expected} comparison={comparison}/>
+    <ReferencePane q={q} expected={expected} comparison={comparison} revealResult={entry.revealed||!!feedback?.grid}/>
    </section>
    <section className="panel practice-panel" aria-label="실습 영역">
     <header className="practice-header">
@@ -116,6 +116,9 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
     </header>
     <div className="practice-scroll" ref={scroll}>
      {wide&&<p className="expanded-task">{q.task}</p>}
+     {showHints&&entry.hints>0&&<aside ref={hintBox} className="hint-box"><strong><Lightbulb size={16}/> 학습 힌트</strong><ol>{q.hints.slice(0,entry.hints).map((h,i)=><li key={h}><b>{i===0?'분석 관점':'해결 방향'}</b> · {h}</li>)}</ol></aside>}
+     <Editor key={resetVersion} q={q} value={answer} change={change} submit={()=>void submit()}/>
+     <details className="rubric"><summary>채점 기준</summary><p>{q.criteria}</p></details>
      {feedback&&<section role="status" tabIndex={-1} ref={result} className={'feedback '+feedback.state}>
       <strong>{feedback.state==='correct'?'정답입니다':feedback.state==='partial'?'부분 정답':feedback.state==='empty'?'입력 필요':'다시 확인해 보세요'}</strong>
       <p>{feedback.message}</p>
@@ -123,21 +126,18 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
        <SqlGrid grid={feedback.grid}/>{feedback.delta&&<SqlComparison delta={feedback.delta}/>}
       </details>}
      </section>}
-     {showHints&&entry.hints>0&&<aside ref={hintBox} className="hint-box"><strong><Lightbulb size={16}/> 학습 힌트</strong><ol>{q.hints.slice(0,entry.hints).map((h,i)=><li key={h}><b>{i===0?'분석 관점':'해결 방향'}</b> · {h}</li>)}</ol></aside>}
-     <Editor key={resetVersion} q={q} value={answer} change={change} submit={()=>void submit()}/>
-     <details className="rubric"><summary>채점 기준</summary><p>{q.criteria}</p></details>
     </div>
-   </section>
-  </div>
-  <nav className="action-dock" aria-label="문제 이동 및 채점">
-   <button className="button dock-prev" aria-label="이전 문제" disabled={!previous} onClick={previous}><ArrowLeft size={16}/><span>이전</span></button>
-   <div className="dock-actions">
+   <footer className="practice-actions" aria-label="실습 조작">
     <button className="button primary" disabled={busy} onClick={()=>void submit()}><Check size={17}/>{busy?'채점 중':'채점하기'}</button>
     <button className="button" onClick={hint}><Lightbulb size={16}/> 힌트 <span className="counter">{entry.hints}/{q.hints.length}</span></button>
     <button className="button" onClick={()=>{update(e=>({...e,revealed:true}));setReview(true)}}><Eye size={16}/> 정답 및 해설 보기</button>
     <button className="button" onClick={()=>{change(blank(q));setResetVersion(n=>n+1)}}><RotateCcw size={15}/> 초기화</button>
-   </div>
-   <span className="dock-position">{position>0?position+' / '+total:q.displayId}</span>
+   </footer>
+   </section>
+  </div>
+  <nav className="action-dock" aria-label="문제 이동">
+   <button className="button dock-prev" aria-label="이전 문제" disabled={!previous} onClick={previous}><ArrowLeft size={16}/><span>이전</span></button>
+   <span className="dock-position">{`Chapter ${pad(q.chapter)} · ${position} / ${total}`}</span>
    <button className="button dock-next" aria-label="다음 문제" disabled={!next} onClick={next}><span>다음</span><ArrowRight size={16}/></button>
   </nav>
   {review&&<Modal label="정답 및 해설" wide close={()=>setReview(false)}><AnswerReview q={q} expected={expected}/></Modal>}
@@ -191,7 +191,8 @@ function App(){
  const position=queue.indexOf(current)
  const prev=position>0?queue[position-1]:undefined
  const next=position===-1?queue[0]:queue[position+1]
- const changeEntry=(fn:(e:Entry)=>Entry)=>setProgress(p=>({...p,entries:{...p.entries,[current.id]:fn(p.entries[current.id]??emptyEntry)}}))
+ const currentChapter=bank.filter(q=>q.chapter===current.chapter)
+ const changeEntry=(fn:(e:Entry)=>Entry)=>setProgress(p=>({...p,entries:{...p.entries,[current.id]:fn(p.entries[current.id]??{...emptyEntry,revision:current.revision})}}))
  return <div className="app">
   <header className="app-header">
    <div className="brand-area">
@@ -225,7 +226,7 @@ function App(){
    </aside>
    <main>
     {storeError&&<p role="status" className="storage-notice">브라우저 저장소를 사용할 수 없어 이 세션에서만 학습 기록을 유지합니다.</p>}
-    <Lab key={current.id+'-'+session} q={current} entry={progress.entries[current.id]??emptyEntry} update={changeEntry} previous={prev?()=>open(prev):undefined} next={next?()=>open(next):undefined} position={position+1} total={queue.length}/>
+    <Lab key={current.id+'-'+session} q={current} entry={progress.entries[current.id]??emptyEntry} update={changeEntry} previous={prev?()=>open(prev):undefined} next={next?()=>open(next):undefined} position={currentChapter.indexOf(current)+1} total={currentChapter.length}/>
    </main>
   </div>
   {list&&<Modal label="전체 문제 목록" close={()=>{setList(false);setQuery('')}}>

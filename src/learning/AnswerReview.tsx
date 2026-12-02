@@ -1,10 +1,12 @@
 import { ArrowRight } from 'lucide-react'
 import type { Ddic,Design,Question,Relation } from '../bank/schema'
-import { DataGrid,SqlGrid } from '../editors'
+import { DataGrid,optionLabel,SqlGrid } from '../editors'
 import { tables,type Row } from '../models'
 import type { Grid } from '../sql'
 import { conceptFor } from './chapters'
 import { walkthroughs } from './walkthroughs'
+import { reasonsFor } from './optionReview'
+import { DesignDiagram } from '../DesignDiagram'
 
 const limits:Record<string,string>={'1':'정확히 1개',C:'0 또는 1개',N:'1개 이상',CN:'0개 이상'}
 const cardinalityRoles:Record<string,[string,string]>={
@@ -24,6 +26,10 @@ function RelationView({r}:{r:Relation}){
 }
 function Solution({q}:{q:Question}){
  const answer=q.solution
+ if(q.optionTable){
+  const selected=Array.isArray(answer)?answer as string[]:[String(answer)]
+  return <DataGrid columns={['선택',...q.optionTable.columns]} rows={selected.map(option=>[optionLabel(q,option),...q.optionTable!.rows[option]])}/>
+ }
  switch(q.kind){
   case 'sql':return <pre className="solution-code">{String(answer)}</pre>
   case 'rows':{
@@ -36,7 +42,7 @@ function Solution({q}:{q:Question}){
    const design=answer as Design
    return <>{[design,...q.alternatives as Design[]??[]].map((example,index)=><section key={index}>
     {index>0&&<h3>동등 설계 {index}</h3>}
-    <DataGrid columns={['카드','필드','PK','UNIQUE']} rows={example.entities.map(e=>[e.name,e.fields.join(', '),e.keys.join(', '),e.unique?.map(g=>g.join(' + ')).join(', ')??'—'])}/>
+    <DesignDiagram design={example}/>
     {example.relations.map((r,i)=><RelationView key={i} r={r}/>)}
    </section>)}</>
   }
@@ -50,24 +56,36 @@ function Solution({q}:{q:Question}){
   default:return <p>{Array.isArray(answer)?answer.join(' · '):String(answer)}</p>
  }
 }
+function OptionAnalysis({q}:{q:Question}){
+ const correct=new Set(Array.isArray(q.solution)?q.solution as string[]:[String(q.solution)])
+ const reasons=reasonsFor(q)
+ const rows=(q.options??[]).map(option=>({
+  option,status:correct.has(option)?'정답':'오답',reason:reasons[option],
+ }))
+ return <ul className="option-analysis">{rows.map(({option,status,reason})=><li key={option}>
+  <div><strong className="option-verdict">{status}</strong> · <b>{optionLabel(q,option)}</b>
+   {q.optionTable&&<span className="option-values">{q.optionTable.rows[option].join(' · ')}</span>}
+  </div><p>{reason}</p>
+ </li>)}</ul>
+}
 export function AnswerReview({q,expected}:{q:Question;expected?:Grid}){
  const concept=conceptFor(q)
- const worked=walkthroughs[q.id]
+ const options=q.kind==='choice'||q.kind==='multi'
  return <div className="modal-content answer-reasoning">
   <h3>{q.displayId} · {q.title}</h3>
-  <p className="answer-goal">{q.goal}</p>
   <section aria-label="정답"><h3>정답</h3><Solution q={q}/></section>
-  <section aria-label="풀이 설명"><h3>정답이 되는 이유</h3><p>{q.explanation}</p>
-   {worked&&<p className="worked-example">{worked}</p>}
-  </section>
-  <section><h3>자주 하는 실수</h3><p>{q.error}</p></section>
-  {q.kind==='sql'&&expected&&<section><h3>기본 데이터의 실행 결과</h3><SqlGrid grid={expected}/></section>}
   <details className="review-concept"><summary>기초 개념 · {concept.title}</summary>
-   <p>{concept.definition}</p><p>{concept.why}</p><p>{concept.analogy}</p>
+   <p>{concept.definition}</p>
    <figure><figcaption>{concept.example.caption}</figcaption><DataGrid columns={concept.example.columns} rows={concept.example.rows} stick/></figure>
-   <p>{concept.how}</p><p>{concept.compare}</p><p>{concept.practice}</p><p><b>기억할 점</b> · {concept.takeaway}</p>
+   <p>{concept.compare}</p>
   </details>
-  <details className="review-concept"><summary>채점 기준</summary><p>{q.criteria}</p></details>
+  <section aria-label="풀이 설명"><h3>판단 근거</h3><p>{q.explanation}</p>
+   {(q.kind==='key'||q.kind==='fk'||q.kind==='sql')&&<details className="review-concept"><summary>샘플 데이터로 따라가기</summary><p>{walkthroughs[q.id]}</p></details>}
+  </section>
+  {options?<section><h3>선택지 분석</h3><OptionAnalysis q={q}/></section>:
+   <section><h3>자주 하는 실수</h3><p>{q.error}</p></section>}
+  {q.kind==='sql'&&expected&&<section><h3>기본 데이터의 실행 결과</h3><SqlGrid grid={expected}/></section>}
+  <p className="answer-takeaway"><b>핵심 정리</b> · {concept.takeaway}</p>
   <a href={q.resource} target="_blank" rel="noreferrer">SAP 학습자료 열기 ↗</a>
  </div>
 }

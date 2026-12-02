@@ -61,15 +61,13 @@ test('하위 경로에서 97개 접근, 힌트, 답안, 새로고침, 다음 이
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual((page.viewportSize()?.width??0)+1)
  expect(errors).toEqual([])
 })
-test('행 편집과 삭제, SQL WASM 실행 및 오류 피드백',async({page})=>{
+test('후보 데이터 선택, SQL WASM 실행 및 오류 피드백',async({page})=>{
  await page.goto('./')
  await go(page,'Q011')
- await page.getByRole('button',{name:'행 추가'}).click()
- await page.getByRole('button',{name:'5행 삭제'}).click()
- await expect(page.getByLabel('5행 EMP_ID',{exact:true})).toHaveCount(0)
- await page.getByRole('button',{name:'행 추가'}).click()
- for(const [key,value] of Object.entries({MANDT:'100',EMP_ID:'E06',EMP_NAME:'김민준',DEPT_ID:'D20'}))
-  await page.getByLabel('5행 '+key,{exact:true}).fill(value)
+ await page.getByRole('checkbox',{name:'선택지 B',exact:true}).check()
+ await page.getByRole('button',{name:'채점하기'}).click()
+ await expect(page.getByText(/조건을 만족하는 항목이 더 있습니다/)).toBeVisible()
+ await page.getByRole('checkbox',{name:'선택지 C',exact:true}).check()
  await submit(page)
  await go(page,'Q091')
  const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
@@ -85,32 +83,22 @@ test('행 편집과 삭제, SQL WASM 실행 및 오류 피드백',async({page})=
 })
 test('관계 편집기와 DDIC 저장·검사·활성화',async({page})=>{
  await page.goto('./')
- await go(page,'Q043')
- const erd=bank.find(q=>q.id==='Q043')!.solution as Design
- for(const entity of erd.entities){
-  await page.getByLabel('추가할 테이블').selectOption(entity.name)
-  await page.getByRole('button',{name:'테이블 생성'}).click()
-  const card=page.locator(`[data-entity="${entity.name}"]`)
-  await card.getByRole('button',{name:'문서 필드 모두 추가'}).click()
-  for(const key of entity.keys) await card.getByLabel(entity.name+' '+key+' PK').check()
- }
- await page.getByRole('button',{name:'관계선 추가'}).click()
+ await go(page,'Q050')
+ const erd=bank.find(q=>q.id==='Q050')!.solution as Design
+ await expect(page.locator('.erd-card')).toHaveCount(2)
+ const item=erd.entities.find(entity=>entity.name==='ZORDER_I')!
+ const card=page.locator('[data-entity="ZORDER_I"]')
+ for(const key of item.keys) await card.getByLabel(item.name+' '+key+' PK').check()
  const rel=erd.relations[0]
- await page.getByLabel('FK 테이블',{exact:true}).selectOption(rel.child)
- await page.getByLabel('체크 테이블',{exact:true}).selectOption(rel.parent)
  await page.getByLabel('카디널리티',{exact:true}).selectOption(rel.cardinality)
  await addMapping(page,rel)
  await expect(page.locator('.erd-lines > path')).toHaveCount(1)
  await submit(page)
  await go(page,'Q072')
  const dd=bank.find(q=>q.id==='Q072')!.solution as Ddic
+ await expect(page.getByLabel('Field 1',{exact:true})).toHaveValue('EMP_ID')
+ await expect(page.getByLabel('Field 2',{exact:true})).toHaveValue('EMP_NAME')
  await page.getByLabel('Object',{exact:true}).selectOption(dd.settings.Object)
- for(const [i,field] of dd.fields.entries()){
-  await page.getByRole('button',{name:'필드 추가',exact:true}).click()
-  await page.getByLabel('Field '+(i+1),{exact:true}).fill(field.name)
-  await page.getByLabel('Data Type '+(i+1),{exact:true}).selectOption(field.type)
-  await page.getByLabel('Length '+(i+1),{exact:true}).fill(String(field.length))
- }
  await page.getByRole('button',{name:'저장',exact:true}).click()
  await page.getByRole('button',{name:'검사',exact:true}).click()
  await page.getByRole('button',{name:'활성화',exact:true}).click()
@@ -160,6 +148,7 @@ test('단계형 JOIN 문제는 기존 진행 상태를 복원하고 SQL 및 집�
  await submit(page)
  await go(page,'Q092')
  await expect(editor).toHaveValue('')
+ await expect(page.getByRole('region',{name:'기대 결과'}).getByRole('table')).toHaveCount(0)
  await editor.fill(bank.find(q=>q.id==='Q092')!.solution as string)
  await submit(page)
  const reference=page.getByRole('region',{name:'문제 설명 및 자료'})
@@ -204,7 +193,8 @@ test('참고 표를 함께 표시하고 설계 정답은 숨긴다',async({page}
  await expect(page.getByRole('dialog')).toContainText('DEPT_ID')
  await page.keyboard.press('Escape')
  await go(page,'Q091')
- await expect(reference.locator('.data-card')).toHaveCount(3)
+ await expect(reference.getByRole('article')).toHaveCount(2)
+ await expect(reference.getByText('주어진 참조 관계',{exact:true})).toBeVisible()
  await expect(reference.getByRole('region',{name:'기대 결과'})).toContainText('20261101')
  await expect(reference.getByText('복합 PK',{exact:true}).first()).toBeVisible()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width+1)
@@ -227,11 +217,13 @@ test('긴 ERD에서 채점과 문제 이동이 화면에 남고 영역의 스크
   }}))
  },{id:q.id,draft:q.solution})
  await page.goto('./')
- const dock=page.getByRole('navigation',{name:'문제 이동 및 채점'})
+ const dock=page.getByRole('navigation',{name:'문제 이동'})
+ const practice=page.getByRole('region',{name:'실습 영역'})
+ const controls=practice.locator('.practice-actions')
  const reference=page.getByRole('region',{name:'문제 설명 및 자료'})
  const scroll=page.locator('.practice-scroll')
  await expect(page.locator('h1')).toHaveText(q.title)
- await expect(dock.getByRole('button',{name:'채점하기'})).toBeInViewport()
+ await expect(controls.getByRole('button',{name:'채점하기'})).toBeInViewport()
  await expect(dock.getByRole('button',{name:'다음 문제'})).toBeDisabled()
  if(!isMobile){
   const widths=await reference.boundingBox()
@@ -246,10 +238,17 @@ test('긴 ERD에서 채점과 문제 이동이 화면에 남고 영역의 스크
   await page.locator('.lab-columns').evaluate(element=>{element.scrollTop=element.scrollHeight})
   expect(await page.locator('.lab-columns').evaluate(element=>element.scrollTop)).toBeGreaterThan(0)
  }
- await expect(dock.getByRole('button',{name:'채점하기'})).toBeInViewport()
+ await expect(controls.getByRole('button',{name:'채점하기'})).toBeInViewport()
  const panel=await page.locator('.lab-columns').boundingBox()
+ const footer=await controls.boundingBox()
  const nav=await dock.boundingBox()
- expect(panel!.y+panel!.height).toBeLessThanOrEqual(nav!.y+1)
+ expect(footer!.y+footer!.height).toBeLessThanOrEqual(nav!.y+1)
+ if(isMobile) expect(panel!.y+panel!.height).toBeLessThanOrEqual(footer!.y+1)
+ else {
+  const body=await scroll.boundingBox()
+  expect(body!.y+body!.height).toBeLessThanOrEqual(footer!.y+1)
+ }
+ await expect(dock).toContainText('Chapter 08 · 10 / 10')
  const referenceOffset=await reference.evaluate(element=>element.scrollTop)
  await submit(page)
  await expect(page.getByRole('status').filter({hasText:'정답입니다'})).toBeInViewport()
@@ -268,7 +267,7 @@ test('이전 저장 번호를 복원하고 삭제된 완료 기록을 진도와 
  await page.addInitScript(()=>{
   const solved={attempts:2,wrong:0,hints:0,revealed:false,solved:true,assisted:false}
   localStorage.setItem('sap-mentoring-lab-v1',JSON.stringify({last:'Q008',entries:{
-   Q007:solved,Q008:solved,Q010:solved,Q011:{attempts:0,completed:true},
+   Q007:solved,Q008:solved,Q010:solved,Q012:{attempts:0,completed:true},
   }}))
  })
  await page.goto('./')
@@ -302,4 +301,36 @@ test('SQL Ctrl+Enter를 연속 호출해도 한 번만 기록하며 값 차이�
  await expect(result.getByText('값이 다른 행 · 1행')).toBeVisible()
  await expect(result.locator('.changed-cell')).toHaveText('1')
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sap-mentoring-lab-v1')!).entries.Q092.attempts)).toBe(1)
+})
+
+test('완성된 ERD 해석과 선택지별 해설을 통해 테이블 생성 없이 판단한다',async({page})=>{
+ await page.goto('./')
+ await go(page,'Q044')
+ const diagram=page.getByRole('region',{name:'주어진 ERD'})
+ await expect(diagram).toContainText('ZENROLLMENT')
+ await expect(diagram).toContainText('1:CN')
+ await expect(page.getByRole('button',{name:'테이블 생성'})).toHaveCount(0)
+ await page.getByRole('radio',{name:'N:M',exact:true}).check()
+ await submit(page)
+ await page.getByRole('button',{name:'정답 및 해설 보기'}).click()
+ const dialog=page.getByRole('dialog')
+ await expect(dialog.locator('.option-analysis li')).toHaveCount(3)
+ await expect(dialog.locator('.option-analysis')).toContainText('한 방향만 복수를 허용하면')
+ await expect(dialog.getByText('핵심 정리',{exact:true})).toBeVisible()
+})
+test('SQL 편집기는 밝은 테마와 현재 줄을 표시하며 필요한 자료를 우선한다',async({page})=>{
+ await page.goto('./')
+ await go(page,'Q086')
+ const reference=page.getByRole('region',{name:'문제 설명 및 자료'})
+ await expect(reference.getByRole('article',{name:'SBOOK 참고 테이블'})).toBeVisible()
+ await expect(reference.getByRole('article',{name:'SCARR 참고 테이블'})).not.toBeVisible()
+ await reference.getByText('추가 참고 테이블 · 4개',{exact:true}).click()
+ await expect(reference.getByRole('article',{name:'SFLIGHT 참고 테이블'})).toBeVisible()
+ const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
+ await editor.fill('SELECT " 설명\n  b~bookid\n  FROM sbook AS b\n  WHERE b~bookid = \'00000001\' AND b~connid = 10.')
+ await expect(page.locator('.code-shell')).toHaveCSS('background-color','rgb(255, 255, 255)')
+ await expect(page.locator('.code-line .comment')).toHaveText('" 설명')
+ await expect(page.locator('.code-line .literal')).toHaveText("'00000001'")
+ await expect(page.locator('.code-line .number')).toHaveText('10')
+ await expect(page.locator('.line-nums .current-line')).toHaveText('4')
 })
