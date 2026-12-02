@@ -1,8 +1,8 @@
 import { primary,tables,type Row } from './models'
 import { cards,type Answer,type Design,type Ddic,type Question,type Relation } from './bank/schema'
-import { equalGrid,SqlInputError,type Grid,type SqlEngine } from './sql'
+import { compareGrids,equalGrid,SqlInputError,type Grid,type GridDifference,type SqlEngine } from './sql'
 
-export type Grade = { state:'empty'|'partial'|'wrong'|'correct'; message:string; grid?:Grid }
+export type Grade = { state:'empty'|'partial'|'wrong'|'correct'; message:string; grid?:Grid; delta?:GridDifference }
 const result=(state:Grade['state'],message:string,grid?:Grid):Grade=>({state,message,grid})
 const correct=(grid?:Grid)=>result('correct','업무 규칙과 채점 기준을 충족했습니다.',grid)
 const stable=(value:unknown):unknown=>{
@@ -44,6 +44,18 @@ function relationIssue(rel:Relation,childFields:string[],parentKeys:string[]):st
  if(!parentKeys.length||!sameSet(Object.values(rel.mapping),parentKeys)||Object.keys(rel.mapping).some(key=>!childFields.includes(key)))
   return 'Foreign Key Field Mapping을 확인하세요. 체크 테이블의 키를 빠짐없이 한 번씩 매핑해야 합니다.'
 }
+function cardinalityFeedback(chosen:string,expected:string):string{
+ const [from,to]=chosen.split(':')
+ const [neededFrom,neededTo]=expected.split(':')
+ if(from!==neededFrom&&to===neededTo) return '왼쪽 값이 맞지 않습니다. FK 행 한 건에서 참조가 비어 있어도 되는지 확인하세요.'
+ if(from===neededFrom&&to!==neededTo){
+  const min=(mark:string)=>mark==='1'||mark==='N'?1:0
+  const max=(mark:string)=>mark==='1'||mark==='C'?1:Infinity
+  const detail=min(to)===min(neededTo)?'최대 개수':max(to)===max(neededTo)?'최소 개수':'최소·최대 개수'
+  return '오른쪽의 '+detail+'가 다릅니다. 체크 행 한 건에 연결될 FK 행의 허용 범위를 확인하세요.'
+ }
+ return '양쪽 방향을 확인하세요. 왼쪽은 FK 행 한 건, 오른쪽은 체크 행 한 건을 기준으로 셉니다.'
+}
 export function checkDdic(ddic:Ddic):string|undefined {
  const {fields,settings,foreign}=ddic
  if(!settings.Object) return '객체 종류를 선택하세요.'
@@ -84,9 +96,9 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
   try {
    const actual=await execute(q,answer)
    const expected=await execute(q,q.solution as string)
-   if(!equalGrid(actual,expected)) return result('wrong','기본 데이터의 결과가 다릅니다. '+q.error,actual)
+   if(!equalGrid(actual,expected)) return {...result('wrong','실행 결과가 기대 결과와 다릅니다. '+q.error,actual),delta:compareGrids(expected,actual)}
    if(!equalGrid(await execute(q,answer,true),await execute(q,q.solution as string,true)))
-    return result('partial','기본 데이터에서는 맞았지만 추가 검증 데이터에서 결과가 달라졌습니다. '+q.error,actual)
+    return result('partial','기본 데이터에서는 맞았습니다. 같은 키가 반복되거나 매치가 없는 경우에도 조건이 맞는지 점검하세요.',actual)
    return correct(actual)
   } catch(error) {
    return result('wrong',error instanceof SqlInputError?error.message:'SQL 실행 엔진을 시작하지 못했습니다.')
@@ -108,9 +120,10 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
   const values=answer as string[]
   const expected=q.solution as string[]
   if(q.kind==='key'){
+   if(values.length<expected.length&&values.every(v=>expected.includes(v))) return mismatch(true,'복합 키의 일부가 빠졌습니다. 선택한 값이 같은 두 행을 더 구분할 방법을 찾아보세요.')
    const t=tables[q.focus!]
    const candidates=[...t.rows,...q.extraData[q.focus!]??[]].map(row=>json(values.map(key=>row[key])))
-   if(new Set(candidates).size!==candidates.length) return mismatch(false,'선택한 키로 구별할 수 없는 행이 있습니다. '+q.error)
+   if(new Set(candidates).size!==candidates.length) return mismatch(false,'선택한 키 값이 같은 행이 두 개 이상 있습니다. 업무에서 한 행을 고유하게 찾는 조합인지 확인하세요.')
   }
   return sameSet(values,expected)?correct():mismatch(values.some(v=>expected.includes(v)))
  }
@@ -121,9 +134,11 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
  if(q.kind==='fk'){
   const a=answer as Relation
   const e=q.solution as Relation
+  if(a.parent&&a.parent!==e.parent) return mismatch(false,'참조 값을 저장하는 쪽과 원본 값을 확인하는 쪽의 방향을 다시 살펴보세요.')
   const issue=relationIssue(a,tables[a.child]?.fields.map(f=>f.name)??[],tables[a.parent]?primary(a.parent):[])
   if(issue) return mismatch(Boolean(a.parent),issue)
-  return json(a)===json(e)?correct():mismatch(a.parent===e.parent)
+  if(a.cardinality!==e.cardinality) return mismatch(true,cardinalityFeedback(a.cardinality,e.cardinality))
+  return json(a)===json(e)?correct():mismatch(true,'체크 필드와 양쪽 필드의 업무 의미가 서로 대응하는지 확인하세요.')
  }
  if(q.kind==='erd'){
   const a=answer as Design
@@ -150,6 +165,7 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
    return mismatch(true,'카디널리티가 업무 조건과 다릅니다. 두 방향에서 0건을 허용하는지와 최대 개수를 확인하세요.')
   return mismatch(a.entities.some(t=>candidates[0].entities.some(p=>p.name===t.name)))
  }
+ if(q.kind==='cardinality') return answer===q.solution?correct():mismatch(false,cardinalityFeedback(answer as string,q.solution as string))
  if(q.kind==='ddic'){
   const a=answer as Ddic
   const e=q.solution as Ddic
@@ -157,7 +173,10 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
   if(issue) return mismatch(a.fields.length>0,issue)
   if(a.stage!=='active') return mismatch(true,'저장, 검사, 활성화 순서로 작업을 완료하세요.')
   const fields=a.fields.map(f=>({...f,name:f.name.trim().toUpperCase(),element:f.element.trim().toUpperCase()}))
-  return json({...a,fields})===json(e)?correct():mismatch(true)
+  const differentSettings=Object.keys(e.settings).filter(key=>a.settings[key]!==e.settings[key])
+  if(differentSettings.length) return mismatch(true,'업무 조건과 맞지 않거나 누락된 설정: '+differentSettings.join(', '))
+  if(json(fields)!==json(e.fields)) return mismatch(true,'필드의 순서, 식별 키, 데이터 요소, 타입과 길이를 다시 확인하세요.')
+  return json({...a,fields})===json(e)?correct():mismatch(true,'체크 테이블과 외래 키 설정을 다시 확인하세요.')
  }
  return answer===q.solution?correct():mismatch()
 }

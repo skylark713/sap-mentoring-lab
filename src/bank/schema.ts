@@ -1,7 +1,7 @@
 import { primary, tables, type Row } from '../models'
 
 export const chapters = [
- '데이터베이스 설계 기초','Primary Key','Composite Key','Foreign Key','ERD 및 관계 설계',
+ 'Primary Key','Composite Key','Foreign Key','ERD 및 관계 설계',
  'SAP Cardinality','ABAP Dictionary','ERD와 JOIN','종합 데이터베이스 설계',
 ]
 export const levels = ['기초','중급','심화'] as const
@@ -19,7 +19,7 @@ export type Payloads = {
 export type ExerciseType = keyof Payloads
 export type Answer = Payloads[ExerciseType]
 export type Question<K extends ExerciseType = ExerciseType> = {
- id:string; chapter:number; level:Level; title:string; goal:string; context:string; task:string;
+ id:string; displayId:string; chapter:number; level:Level; title:string; goal:string; context:string; task:string;
  tables:string[]; hints:[string,string]; explanation:string; concept:string; resource:string;
  kind:K; solution:Payloads[K]; alternatives?:Payloads[K][]; wrong:Payloads[K]; criteria:string; error:string;
  options?:string[]; entries?:string[]; focus?:string; related?:string[];
@@ -39,12 +39,13 @@ export type Config<K extends ExerciseType> = {
  options?:string[]; entries?:string[]; focus?:string; related?:string[];
  steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>; resource?:string; extraData?:Record<string, Row[]>
 }
-export function problem<K extends ExerciseType>(chapter:number, kind:K, data:Base, config:Config<K>):Question<K> {
+export function problem<K extends ExerciseType>(sourceChapter:number, kind:K, data:Base, config:Config<K>):Question<K> {
  const [number,level,title,goal,names,context,task,hint1,hint2,explanation] = data
  const all = [...new Set([...names,...config.related??[]])]
+ const chapter=sourceChapter-1
  return {
-  id:'Q'+String(number).padStart(3,'0'),chapter,kind,level,title,goal,tables:names,context,task,hints:[hint1,hint2],explanation,
-  concept:chapters[chapter-1],resource:kind==='sql'||chapter===8?docs.joins:chapter===6?docs.cardinality:docs.dictionary,
+  id:'Q'+String(number).padStart(3,'0'),displayId:'Q'+String(number-8).padStart(3,'0'),chapter,kind,level,title,goal,tables:names,context,task,hints:[hint1,hint2],explanation,
+  concept:chapters[chapter-1],resource:kind==='sql'||sourceChapter===8?docs.joins:sourceChapter===6?docs.cardinality:docs.dictionary,
   ...config,extraData:config.extraData??Object.fromEntries(all.map(n=>[n,tables[n].extra])),
  }
 }

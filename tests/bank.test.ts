@@ -6,20 +6,23 @@ import { bank } from '../src/bank'
 import { cards,chapters,levels,type Ddic,type Design,type Relation } from '../src/bank/schema'
 import { blank,checkDdic,checkRows,grade } from '../src/grade'
 import { models,primary,tables,type Row } from '../src/models'
-import { lessons } from '../src/learning/chapters'
-import { equalGrid,makeSqlEngine,translate } from '../src/sql'
-import { attempt,completed,emptyEntry,initial,persist,restore } from '../src/storage'
+import { conceptFor } from '../src/learning/chapters'
+import { walkthroughs } from '../src/learning/walkthroughs'
+import { compareGrids,equalGrid,makeSqlEngine,translate } from '../src/sql'
+import { attempt,completed,emptyEntry,initial,learningStatus,persist,restore } from '../src/storage'
 
 const require=createRequire(import.meta.url)
 const execute=makeSqlEngine({wasmBinary:Uint8Array.from(readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm'))).buffer})
 const get=(id:string)=>bank.find(q=>q.id===id)!
 
-test('105개 문제 · ID, 난이도 분포, 콘텐츠 필수 항목, 중복 검사',()=>{
- const counts=[[5,2,1],[5,3,2],[3,4,3],[4,5,3],[4,6,5],[4,6,5],[4,6,5],[3,4,3],[0,6,4]]
- assert.equal(bank.length,105)
- assert.deepEqual(bank.map(q=>q.id),Array.from({length:105},(_,i)=>'Q'+String(i+1).padStart(3,'0')))
+test('97개 문제 · 보존 ID와 화면 번호, 난이도 분포, 콘텐츠 필수 항목, 중복 검사',()=>{
+ const counts=[[5,3,2],[3,4,3],[4,5,3],[4,6,5],[4,6,5],[4,6,5],[3,4,3],[0,6,4]]
+ assert.equal(bank.length,97)
+ assert.equal(chapters.length,8)
+ assert.deepEqual(bank.map(q=>q.id),Array.from({length:97},(_,i)=>'Q'+String(i+9).padStart(3,'0')))
+ assert.deepEqual(bank.map(q=>q.displayId),Array.from({length:97},(_,i)=>'Q'+String(i+1).padStart(3,'0')))
  assert.deepEqual(chapters.map((_,i)=>levels.map(l=>bank.filter(q=>q.chapter===i+1&&q.level===l).length)),counts)
- assert.deepEqual(levels.map(level=>bank.filter(q=>q.level===level).length),[32,42,31])
+ assert.deepEqual(levels.map(level=>bank.filter(q=>q.level===level).length),[27,40,30])
  for(const key of ['title','context','explanation'] as const) assert.equal(new Set(bank.map(q=>q[key])).size,bank.length,key)
  for(const q of bank){
   for(const key of ['title','goal','context','task','explanation','concept','resource','criteria','error'] as const) assert.ok(q[key].trim(),q.id+' '+key)
@@ -56,7 +59,7 @@ test('공통 데이터 · 자료형, 샘플과 추가 데이터의 PK/FK 일관�
  }
 })
 
-for(const q of bank) test(q.id+' '+q.title,async()=>{
+for(const q of bank) test(q.displayId+' '+q.title,async()=>{
  const positive=await grade(q,q.solution,execute)
  assert.equal(positive.state,'correct',positive.message)
  for(const alternative of q.alternatives??[]) assert.equal((await grade(q,alternative,execute)).state,'correct')
@@ -75,7 +78,7 @@ test('PK 중복과 참조 무결성 메시지',async()=>{
 })
 
 test('부분 정답과 순서가 다른 동등 ERD',async()=>{
- assert.equal((await grade(get('Q008'),['전화는 부서에 저장'])).state,'partial')
+ assert.equal((await grade(get('Q010'),['MANDT'])).state,'partial')
  const q=get('Q105')
  const design=structuredClone(q.solution as Design)
  design.entities.reverse()
@@ -122,7 +125,7 @@ test('학습 상태 저장, 복원, 오답 수, 직접 해결과 정답 공개 �
  assert.ok(assisted.assisted&&completed(assisted))
  assert.ok(direct.solved&&!direct.assisted)
  assert.deepEqual([direct.wrong,direct.attempts],[1,2])
- const state={last:'Q003',entries:{Q001:direct,Q002:assisted}}
+ const state={last:'Q011',entries:{Q009:direct,Q010:assisted}}
  assert.ok(persist(storage,state))
  assert.deepEqual(restore(storage),state)
  assert.equal(attempt(direct,{state:'empty',message:''}),direct)
@@ -149,17 +152,15 @@ test('11개 SQL 기준 결과를 명세의 행으로 독립 검증',async()=>{
  }
 })
 
-test('9개 챕터가 사전 학습 전체를 제공하고 01에서 Client와 MANDT를 설명한다',()=>{
- assert.deepEqual(Object.keys(lessons).map(Number),chapters.map((_,index)=>index+1))
- assert.ok(lessons[1].some(lesson=>lesson.title.includes('Client와 MANDT')))
- assert.ok(lessons[4].some(lesson=>lesson.how.includes('1:CN')))
- for(const parts of Object.values(lessons)){
-  assert.ok(parts.length)
-  for(const {example,...sections} of parts){
-   assert.equal(Object.keys(sections).length,8)
-   assert.ok(Object.values(sections).every(text=>text.trim().length>0))
-   assert.ok(example.caption&&example.rows.length&&example.rows.every(row=>row.length===example.columns.length))
-  }
+test('모든 문제에 고유한 사례 및 해설용 개념이 들어 있다',()=>{
+ assert.deepEqual(Object.keys(walkthroughs),bank.map(q=>q.id))
+ assert.equal(new Set(Object.values(walkthroughs)).size,bank.length)
+ assert.match(conceptFor(get('Q010')).title,/SAP Client와 MANDT/)
+ assert.match(conceptFor(get('Q030')).how,/1:CN/)
+ for(const q of bank){
+  const {example,...sections}=conceptFor(q)
+  assert.ok(Object.values(sections).every(text=>text.trim().length>0),q.displayId)
+  assert.ok(example.rows.every(row=>row.length===example.columns.length),q.displayId)
  }
 })
 
@@ -192,7 +193,7 @@ test('Q081–Q083은 기존 키, 접근 경로, 검색과 반환의 업무 조�
 })
 
 test('Q086·Q092는 단계와 구문법·신문법 코드, 실제 결과 확인을 지원한다',async()=>{
- assert.equal(bank.filter(q=>q.chapter===8&&q.kind==='sql').length,9)
+ assert.equal(bank.filter(q=>q.chapter===7&&q.kind==='sql').length,9)
  const q086=get('Q086')
  const modern=q086.solution as string
  const legacy=modern.replace('b~bookid, f~seatsmax, c~name FROM','b~bookid f~seatsmax c~name INTO TABLE lt_output FROM')
@@ -262,4 +263,34 @@ test('단계형 SQL로 전환한 문제의 이전 시도·완료와 새 SQL 초�
  }
  const sql=get('Q092').solution as string
  assert.equal(read({Q092:{...old,draft:sql}}).entries.Q092.draft,sql)
+})
+
+test('기존 저장 ID는 새 표시 번호로 해석하지 않으며 삭제된 문제는 진도에서 제외한다',()=>{
+ const direct={...emptyEntry,attempts:2,solved:true}
+ const progress=restore({getItem:()=>JSON.stringify({last:'Q008',entries:{
+  Q008:direct,Q009:{...emptyEntry,draft:'초안'},Q010:direct,Q011:{...emptyEntry,completed:true},
+ }})})
+ assert.equal(progress.last,'Q009')
+ assert.equal(progress.entries.Q009.draft,'초안')
+ assert.equal(learningStatus(progress.entries.Q009),'풀이 중')
+ assert.equal(learningStatus(progress.entries.Q010),'직접 해결')
+ assert.equal(learningStatus(progress.entries.Q011),'이전 완료 기록')
+ assert.equal(bank.filter(q=>completed(progress.entries[q.id])).length,2)
+})
+test('학습 상태는 미시도·풀이 중·오답·직접 해결·열람 후 해결을 구분한다',()=>{
+ const fail=attempt(emptyEntry,{state:'wrong',message:''})
+ assert.equal(learningStatus(emptyEntry),'미시도')
+ assert.equal(learningStatus({...emptyEntry,revealed:true}),'풀이 중')
+ assert.equal(learningStatus(fail),'오답')
+ assert.equal(learningStatus(attempt(fail,{state:'correct',message:''})),'직접 해결')
+ assert.equal(learningStatus(attempt({...fail,revealed:true},{state:'correct',message:''})),'정답 열람 후 해결')
+})
+test('SQL 결과 비교는 중복 행, 값 차이, 열 개수를 구분한다',()=>{
+ const expected={columns:['A','B'],values:[['same',9],['same',9],['change',2],['gone',4]]}
+ const actual={columns:['A','B'],values:[['same',9],['change',3],['added',6]]}
+ const delta=compareGrids(expected,actual)
+ assert.deepEqual(delta.missing.values,[['same',9],['gone',4]])
+ assert.deepEqual(delta.extra.values,[['added',6]])
+ assert.deepEqual(delta.changed,[{expected:['change',2],actual:['change',3],columns:[1]}])
+ assert.ok(compareGrids(expected,{columns:['A'],values:[['same']]}).columnMismatch)
 })

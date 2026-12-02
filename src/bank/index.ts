@@ -1,4 +1,3 @@
-import { chapter01 } from './ch01'
 import { chapter02 } from './ch02'
 import { chapter03 } from './ch03'
 import { chapter04 } from './ch04'
@@ -7,4 +6,4 @@ import { chapter06 } from './ch06'
 import { chapter07 } from './ch07'
 import { chapter08 } from './ch08'
 import { chapter09 } from './ch09'
-export const bank = [chapter01,chapter02,chapter03,chapter04,chapter05,chapter06,chapter07,chapter08,chapter09].flat()
+export const bank = [chapter02,chapter03,chapter04,chapter05,chapter06,chapter07,chapter08,chapter09].flat()

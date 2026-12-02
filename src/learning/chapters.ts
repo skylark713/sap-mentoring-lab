@@ -22,18 +22,7 @@ const client:Lesson = {
  takeaway:'행 번호의 유일 범위를 먼저 찾고, 참조 양쪽이 같은 클라이언트 범위인지 확인한다.',
 }
 
-export const lessons:Record<number,Lesson[]> = {
- 1:[{
-  title:'표를 분리하는 이유',
-  why:'직원 연락처와 부서 전화번호를 한 줄에 함께 저장하면 부서 전화번호가 바뀔 때 여러 줄을 찾아 고쳐야 한다.',
-  definition:'테이블의 한 행은 정해 둔 단위의 기록이다. 열은 그 기록의 속성이고 각 칸에는 값이 들어간다. DBMS는 데이터의 저장과 조회를 관리하는 소프트웨어다.',
-  analogy:'연락처 목록에는 이름과 소속을 적고, 안내 데스크에는 부서별 대표 번호를 한 번씩 적는 것과 같다.',
-  example:{caption:'사원별 대장에서 같은 부서 전화번호가 반복되는 예',columns:['사원','부서코드','대표번호'],rows:[['P01','A20','02-700'],['P02','A20','02-700'],['P03','B50','02-710']]},
-  how:'대표번호는 사원보다 부서코드에 따라 결정된다. 부서 표에 코드를 기준으로 번호를 한 번 저장하고 사원 표에는 부서코드를 남겨 서로 연결한다.',
-  compare:'반복되는 부서코드는 여러 사원이 같은 부서에 속한다는 사실이다. 반복되는 대표번호는 같은 업무 값의 복사본이다. 복사본이 많으면 삽입·수정·삭제가 다른 사실에 영향을 줄 수 있다.',
-  practice:'사원 마스터와 부서 마스터를 분리하면 직원이 아직 없는 부서도 먼저 등록하고 부서 전화는 한 곳에서 갱신할 수 있다.',
-  takeaway:'한 행의 단위를 먼저 정하고, 다른 대상의 속성은 원본에 한 번 저장한다.',
- },client],
+const lessons:Record<number,Lesson[]> = {
  2:[{
   title:'행을 끝까지 같은 행으로 알아보는 방법',
   why:'동명이인이 있거나 이름이 바뀌면 이름만으로 어느 행을 갱신해야 하는지 알 수 없다.',
@@ -122,4 +111,8 @@ export const lessons:Record<number,Lesson[]> = {
   practice:'확정 주문, 미발급 카드, 언어 없는 자재, 필수 참조 누락과 같은 반례를 만들어 설계가 허용하거나 거부하는지 확인한다.',
   takeaway:'업무 문장마다 하나의 제약을 연결하고, 정상 데이터와 금지해야 할 반례를 모두 시험한다.',
  }],
+}
+export function conceptFor(question:{id:string;chapter:number}):Lesson{
+ const clientProblems=['Q010','Q019','Q020','Q033','Q053','Q086','Q089','Q091']
+ return clientProblems.includes(question.id)?client:lessons[question.chapter+1][0]
 }

@@ -7,7 +7,12 @@ export default defineConfig({
   baseURL:'http://127.0.0.1:4173/sap-mentoring-lab/',
   launchOptions:process.env.SAP_CHROMIUM_PATH?{executablePath:process.env.SAP_CHROMIUM_PATH}:undefined,
  },
- projects:[{name:'desktop',use:{...devices['Desktop Chrome']}},{name:'mobile',use:{...devices['Pixel 7']}}],
+ projects:[
+  {name:'desktop-1366',use:{...devices['Desktop Chrome'],viewport:{width:1366,height:768}}},
+  {name:'desktop-1440',use:{...devices['Desktop Chrome'],viewport:{width:1440,height:900}}},
+  {name:'desktop-1920',use:{...devices['Desktop Chrome'],viewport:{width:1920,height:1080}}},
+  {name:'mobile',use:{...devices['Pixel 7']}},
+ ],
  webServer:{
   command:'npm run preview -- --host 127.0.0.1 --bypass-lock --base /sap-mentoring-lab/',
   url:'http://127.0.0.1:4173/sap-mentoring-lab/',
