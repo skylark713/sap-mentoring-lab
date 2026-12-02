@@ -3,7 +3,7 @@ import type { Answer } from './bank/schema'
 import type { Grade } from './grade'
 
 export type Entry = {
- draft?:Answer; attempts:number; wrong:number; hints:number; revealed:boolean
+ draft?:Answer; attempts:number; wrong:number; hints:number; hintHistory?:number; revealed:boolean
  solved:boolean; assisted:boolean; legacyCompleted?:boolean
  revision?:number; previous?:Omit<Entry,'previous'>
 }
@@ -14,6 +14,7 @@ export const emptyEntry:Entry={attempts:0,wrong:0,hints:0,revealed:false,solved:
 const validIds=new Set(bank.map(q=>q.id))
 const revisions=new Map(bank.filter(q=>q.revision).map(q=>[q.id,q.revision!]))
 const retiredIds=new Set(Array.from({length:8},(_,i)=>'Q'+String(i+1).padStart(3,'0')))
+const formerDdicChoices=new Set(['Q072','Q082','Q083'])
 const oldCountChoices=['4행','3행','2행','6행']
 
 // Stored IDs always refer to the original exercise. Display numbers never enter the storage key or payload.
@@ -34,7 +35,7 @@ function migrated(parsed:Progress):Progress{
   const obsoleteSqlDraft=(id==='Q086'&&Array.isArray(prior.draft))||
    (id==='Q092'&&typeof prior.draft==='string'&&oldCountChoices.includes(prior.draft))
   entries[id]={...emptyEntry,...prior}
-  if(obsoleteSqlDraft) delete entries[id].draft
+  if(obsoleteSqlDraft||(formerDdicChoices.has(id)&&typeof prior.draft!=='string')) delete entries[id].draft
   if(wasLegacyComplete) entries[id].legacyCompleted=true
  }
  return {last:validIds.has(parsed.last)?parsed.last:initial.last,entries}
@@ -57,6 +58,17 @@ export function attempt(entry:Entry,grade:Grade):Entry{
  if(grade.state==='empty') return entry
  const passed=grade.state==='correct'
  return {...entry,attempts:entry.attempts+1,wrong:entry.wrong+Number(!passed),solved:entry.solved||(passed&&!entry.revealed),assisted:entry.assisted||(passed&&entry.revealed)}
+}
+export function unlockHint(entry:Entry,limit:number):Entry{
+ const hints=Math.min(limit,entry.hints+1)
+ return {...entry,hints,hintHistory:Math.max(entry.hintHistory??0,entry.hints,hints)}
+}
+export function resetPractice(entry:Entry):Entry{
+ const history={...entry,hints:0}
+ delete history.draft
+ const hintHistory=Math.max(entry.hintHistory??0,entry.hints)
+ if(hintHistory) history.hintHistory=hintHistory
+ return history
 }
 export const completed=(entry?:Entry)=>Boolean(entry?.solved||entry?.assisted||entry?.legacyCompleted)
 export function learningStatus(entry?:Entry){

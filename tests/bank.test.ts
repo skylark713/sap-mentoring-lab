@@ -10,7 +10,7 @@ import { conceptFor } from '../src/learning/chapters'
 import { reasonsFor } from '../src/learning/optionReview'
 import { walkthroughs } from '../src/learning/walkthroughs'
 import { compareGrids,equalGrid,makeSqlEngine,sqlLine,translate } from '../src/sql'
-import { attempt,completed,emptyEntry,initial,learningStatus,persist,restore } from '../src/storage'
+import { attempt,completed,emptyEntry,initial,learningStatus,persist,resetPractice,restore,unlockHint } from '../src/storage'
 
 const require=createRequire(import.meta.url)
 const execute=makeSqlEngine({wasmBinary:Uint8Array.from(readFileSync(require.resolve('sql.js/dist/sql-wasm.wasm'))).buffer})
@@ -182,17 +182,16 @@ test('Q081–Q083은 기존 키, 접근 경로, 검색과 반환의 업무 조�
  const q081=get('Q081')
  const q082=get('Q082')
  const q083=get('Q083')
- const sub=(q:ReturnType<typeof get>,settings:Record<string,string>)=>{
-  const answer=q.solution as Ddic
-  return grade(q,{...answer,settings:{...answer.settings,...settings}})
- }
  assert.notEqual((await grade(q081,q081.wrong)).state,'correct')
- assert.notEqual((await sub(q082,{IndexFields:'DEPT_ID,MANDT'})).state,'correct')
- assert.notEqual((await sub(q082,{IndexUniqueness:'유일'})).state,'correct')
- assert.notEqual((await sub(q083,{Return:'DEPT_NAME'})).state,'correct')
- assert.notEqual((await sub(q083,{Source:'ZEMPLOYEE'})).state,'correct')
- assert.notEqual((await sub(q083,{SearchBy:'DEPT_ID'})).state,'correct')
- assert.notEqual((await sub(q083,{Display:'DEPT_NAME'})).state,'correct')
+ assert.match(q082.optionReasons![q082.solution as string],/선두 열.*여러 사원/)
+ assert.equal(q083.optionTable?.rows[q083.solution as string][3],'DEPT_ID')
+ for(const q of [get('Q072'),q082,q083]){
+  assert.equal(q.kind,'choice')
+  for(const option of q.options!){
+   assert.ok(q.optionReasons?.[option])
+   assert.equal((await grade(q,option)).state,option===q.solution?'correct':'wrong')
+  }
+ }
 })
 
 test('Q086·Q092는 단계와 구문법·신문법 코드, 실제 결과 확인을 지원한다',async()=>{
@@ -345,10 +344,11 @@ test('부분 ERD와 DDIC의 시작값에는 필요한 핵심 결정이 비어 �
  assert.deepEqual(starter.entities.find(entity=>entity.name==='ZORDER_I')?.keys,[])
  assert.equal(starter.relations[0].cardinality,'')
  assert.notEqual(await grade(erd,starter),await grade(erd,erd.solution))
- const q=get('Q082')
+ const q=get('Q071')
  const initial=blank(q) as Ddic
- assert.deepEqual(initial.fields,(q.solution as Ddic).fields)
- assert.equal(initial.settings.Index,undefined)
+ assert.deepEqual(initial.fields.map(({name,type,length})=>({name,type,length})),(q.solution as Ddic).fields.map(({name,type,length})=>({name,type,length})))
+ assert.equal(initial.fields.some(field=>field.key),false)
+ assert.equal(initial.settings.Object,undefined)
  assert.equal(initial.stage,undefined)
  assert.equal(bank.filter(item=>item.kind==='rows').length,0)
 })
@@ -379,4 +379,92 @@ test('후보 데이터는 함께 등록하는 것이 아니라 각 샘플 전체
  const first=tables.SBOOK.rows[0]
  const notSame=(q.options??[]).filter(option=>q.optionTable!.columns.some((field,i)=>q.optionTable!.rows[option][i]!==first[field]))
  assert.deepEqual(notSame,q.solution)
+})
+
+test('SQL 11문항의 공개 구문법과 신문법 정답 및 결과 선언을 검증한다',async()=>{
+ const questions=bank.filter(q=>q.kind==='sql')
+ assert.equal(questions.length,11)
+ for(const q of questions){
+  const lesson=q.sqlLesson!
+  assert.ok(lesson.classic.includes('\n  INTO TABLE gt_result\n'),q.displayId)
+  assert.ok(lesson.modern.endsWith('\n  INTO TABLE @DATA(gt_result).'),q.displayId)
+  assert.ok(lesson.declarations.includes('DATA gt_result TYPE STANDARD TABLE OF ty_result'),q.displayId)
+  assert.ok(lesson.codeNotes.length>=3,q.displayId)
+  for(const mode of ['classic','modern'] as const){
+   const scored=await grade(q,lesson[mode],execute)
+   assert.equal(scored.state,'correct',q.displayId+' '+mode+' '+scored.message)
+  }
+ }
+})
+
+test('ABAP SQL은 INTO 위치와 별도로 쉼표 및 호스트 표기를 검사한다',async()=>{
+ const q=get('Q095')
+ const classic="SELECT m~material_id t~mat_name FROM zmaterial AS m LEFT JOIN zmat_text AS t ON lv_langu EQ t~spras AND m~material_id = t~material_id INTO TABLE gt_result."
+ const modern="select m~material_id, t~mat_name into table @gt_result from zmaterial as m left outer join zmat_text as t on t~spras = @sy-langu and t~material_id = m~material_id."
+ assert.equal((await grade(q,classic,execute)).state,'correct')
+ assert.equal((await grade(q,modern,execute)).state,'correct')
+ const unknown=await grade(q,modern.replace('@sy-langu','@not_provided'),execute)
+ assert.match(unknown.message,/값은 이 실습에 제공되지 않습니다/)
+ assert.match((await grade(q,modern.replace('@sy-langu','sy-langu'),execute)).message,/@를 붙이세요/)
+ assert.match((await grade(q,modern.replace('material_id,','material_id'),execute)).message,/쉼표로 구분/)
+ assert.match((await grade(q,modern.replace('@gt_result','gt_result'),execute)).message,/@를 붙이세요/)
+ const q2=get('Q104')
+ const old=q2.sqlLesson!.classic
+ assert.equal((await grade(q2,old.replace('  INTO TABLE gt_result\n','').replace('  GROUP BY','  INTO TABLE gt_result\n  GROUP BY'),execute)).state,'correct')
+ const experimental=old.replace('  INTO TABLE gt_result\n','').replace(/\.$/,'\n  INTO TABLE gt_result.')
+ assert.match((await grade(q2,experimental,execute)).message,/@를 붙이세요/)
+ const fields='SELECT FROM zorder_h AS h INNER JOIN zcustomer AS c ON c~customer_id = h~customer_id FIELDS h~order_id, c~customer_name INTO TABLE @DATA(gt_result).'
+ assert.equal((await grade(get('Q087'),fields,execute)).state,'correct')
+ assert.throws(()=>translate('SELECT a, b c FROM table_a INTO TABLE @x.'),/섞지 마세요/)
+ assert.throws(()=>translate('SELECT a FROM table_a WHERE a IN ( SELECT b FROM table_b ).'),/지원하지 않는 구문/)
+})
+
+test('같은 실행 결과도 ON의 필드 연결이나 보존 방향을 요구하는 문제에서는 부분 정답이다',async()=>{
+ const q=get('Q087')
+ const whereOnly='SELECT h~order_id, c~customer_name FROM zorder_h AS h INNER JOIN zcustomer AS c ON h~order_id = h~order_id AND c~customer_id = c~customer_id WHERE h~customer_id = c~customer_id INTO TABLE @DATA(gt_result).'
+ assert.ok(equalGrid(await execute(q,whereOnly,true),await execute(q,q.solution as string,true)))
+ assert.match((await grade(q,whereOnly,execute)).message,/거래처를 CUSTOMER_ID로 INNER JOIN/)
+ const validOr=(q.sqlLesson!.modern).replace('ON h~customer_id = c~customer_id','ON ( h~customer_id = c~customer_id AND h~order_id IS NULL ) OR ( c~customer_id = h~customer_id AND h~order_id IS NOT NULL )')
+ assert.equal((await grade(q,validOr,execute)).state,'correct')
+ const booking=get('Q086')
+ const alternate=booking.sqlLesson!.modern.replace('b~customid = c~id','( CUSTOMID ) = ID')
+ assert.equal((await grade(booking,alternate,execute)).state,'correct')
+ const reversed=get('Q089')
+ assert.equal((await grade(reversed,reversed.sqlLesson!.classic.replace('LEFT OUTER JOIN','INNER JOIN'),execute)).state,'wrong')
+})
+
+test('실습 초기화는 모든 유형에서 초안을 없애고 힌트 이력과 완료 판정을 보존한다',()=>{
+ const other=attempt(emptyEntry,{state:'correct',message:'ok'})
+ for(const q of bank){
+  const original={...emptyEntry,draft:q.solution,attempts:2,wrong:1,hints:2,revealed:true,assisted:true,revision:q.revision}
+  const reset=resetPractice(original)
+  const {draft,...history}=original
+  assert.deepEqual(reset,{...history,hints:0,hintHistory:2},q.displayId)
+ }
+ const reset=resetPractice({...emptyEntry,revealed:true,draft:'answer',hints:2,attempts:1,wrong:1})
+ const serialized=JSON.stringify({last:bank[0].id,entries:{[bank[0].id]:reset,[bank[1].id]:other}})
+ const roundTrip=restore({getItem:()=>serialized}).entries
+ const current=roundTrip[bank[0].id]
+ assert.equal(current.draft,undefined)
+ assert.equal(current.hints,0)
+ assert.equal(current.hintHistory,2)
+ assert.equal(current.attempts,1)
+ assert.equal(current.wrong,1)
+ assert.equal(learningStatus(attempt(current,{state:'correct',message:'ok'})),'정답 열람 후 해결')
+ assert.equal(unlockHint(current,2).hintHistory,2)
+ assert.equal(unlockHint(current,2).hints,1)
+ assert.deepEqual(roundTrip[bank[1].id],other)
+})
+
+test('선택형으로 개편된 DDIC의 기존 완료·시도는 유지하고 옛 객체 초안만 비운다',()=>{
+ for(const id of ['Q072','Q082','Q083']){
+  const old={...emptyEntry,hints:1,attempts:3,wrong:1,solved:true,revealed:true,draft:{fields:[],settings:{},stage:'saved'}}
+  const read=(entry:object)=>restore({getItem:()=>JSON.stringify({last:id,entries:{[id]:entry}})}).entries[id]
+  const converted=read(old)
+  assert.equal(converted.draft,undefined)
+  assert.equal(converted.attempts,3)
+  assert.equal(converted.revealed,true)
+  assert.equal(learningStatus(converted),'직접 해결')
+  assert.equal(read({...converted,draft:get(id).solution}).draft,get(id).solution)
+ }
 })

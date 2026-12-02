@@ -1,5 +1,6 @@
 import { primary,tables,type Row } from './models'
 import { cards,type Answer,type Design,type Ddic,type Question,type Relation } from './bank/schema'
+import { joinRequirementsIssue } from './abapQuery'
 import { compareGrids,equalGrid,SqlInputError,type Grid,type GridDifference,type SqlEngine } from './sql'
 
 export type Grade = { state:'empty'|'partial'|'wrong'|'correct'; message:string; grid?:Grid; delta?:GridDifference }
@@ -100,7 +101,9 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
    if(!equalGrid(actual,expected)) return {...result('wrong','실행 결과가 기대 결과와 다릅니다. '+q.error,actual),delta:compareGrids(expected,actual)}
    if(!equalGrid(await execute(q,answer,true),await execute(q,q.solution as string,true)))
     return result('partial','기본 데이터에서는 맞았습니다. 같은 키가 반복되거나 매치가 없는 경우에도 조건이 맞는지 점검하세요.',actual)
-   return correct(actual)
+   const lesson=q.sqlLesson
+   const issue=lesson&&joinRequirementsIssue(answer,lesson.rules,lesson.bindings)
+   return issue?result('partial',issue,actual):correct(actual)
   } catch(error) {
    return result('wrong',error instanceof SqlInputError?error.message:'SQL 실행 엔진을 시작하지 못했습니다.')
   }

@@ -7,7 +7,7 @@ import { chapters,levels,type Answer,type Question } from './bank/schema'
 import { Editor,ReferencePane,SqlComparison,SqlGrid } from './editors'
 import { blank,grade,type Grade } from './grade'
 import { makeSqlEngine,type Grid } from './sql'
-import { attempt,completed,emptyEntry,initial,learningStatus,persist,restore,type Entry } from './storage'
+import { attempt,completed,emptyEntry,initial,learningStatus,persist,resetPractice,restore,unlockHint,type Entry } from './storage'
 import { AnswerReview } from './learning/AnswerReview'
 import { Modal } from './Modal'
 import './styles.css'
@@ -34,7 +34,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
  const [wide,setWide]=useState(false)
  const [width,setWidth]=useState(45)
  const [resetVersion,setResetVersion]=useState(0)
- const [showHints,setShowHints]=useState(entry.hints>0)
+ const [showExpected,setShowExpected]=useState(false)
  const scroll=useRef<HTMLDivElement>(null)
  const result=useRef<HTMLElement>(null)
  const hintBox=useRef<HTMLElement>(null)
@@ -66,11 +66,14 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
    result.current?.focus({preventScroll:true})
   }
  },[feedback])
- function change(value:Answer){
+ function clearFeedback(){
   action.current++
   submitting.current=false
   setBusy(false)
   setFeedback(undefined)
+ }
+ function change(value:Answer){
+  clearFeedback()
   const unchanged=JSON.stringify(value)===JSON.stringify(blank(q))
   update(e=>({...e,draft:unchanged?undefined:value}))
  }
@@ -87,9 +90,16 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
   update(e=>attempt(e,graded))
  }
  function hint(){
-  setShowHints(true)
-  update(e=>({...e,hints:Math.min(q.hints.length,e.hints+1)}))
+  update(e=>unlockHint(e,q.hints.length))
   requestAnimationFrame(()=>showInPractice(hintBox.current))
+ }
+ function resetQuestion(){
+  clearFeedback()
+  setReview(false)
+  setShowExpected(false)
+  setResetVersion(n=>n+1)
+  update(resetPractice)
+  if(scroll.current) scroll.current.scrollTop=0
  }
  return <>
   <div className={'lab-columns'+(wide?' practice-expanded':'')} style={{'--reference-width':width+'%'} as CSSProperties}>
@@ -104,7 +114,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
      {!compactPrompt&&<p className="mission-task"><strong>과제</strong> {q.task}</p>}
      {q.steps&&<details className="learning-steps"><summary>풀이 단계</summary><ol>{q.steps.map(step=><li key={step}>{step}</li>)}</ol></details>}
     </div>
-    <ReferencePane q={q} expected={expected} comparison={comparison} revealResult={entry.revealed||!!feedback?.grid}/>
+    <ReferencePane key={resetVersion} q={q} expected={expected} comparison={comparison} revealResult={showExpected||!!feedback?.grid}/>
    </section>
    <section className="panel practice-panel" aria-label="실습 영역">
     <header className="practice-header">
@@ -116,9 +126,9 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
     </header>
     <div className="practice-scroll" ref={scroll}>
      {wide&&<p className="expanded-task">{q.task}</p>}
-     {showHints&&entry.hints>0&&<aside ref={hintBox} className="hint-box"><strong><Lightbulb size={16}/> 학습 힌트</strong><ol>{q.hints.slice(0,entry.hints).map((h,i)=><li key={h}><b>{i===0?'분석 관점':'해결 방향'}</b> · {h}</li>)}</ol></aside>}
-     <Editor key={resetVersion} q={q} value={answer} change={change} submit={()=>void submit()}/>
-     <details className="rubric"><summary>채점 기준</summary><p>{q.criteria}</p></details>
+     {entry.hints>0&&<aside ref={hintBox} className="hint-box"><strong><Lightbulb size={16}/> 학습 힌트</strong><ol>{q.hints.slice(0,entry.hints).map((h,i)=><li key={h}><b>{i===0?'분석 관점':'해결 방향'}</b> · {h}</li>)}</ol></aside>}
+     <Editor key={'editor-'+resetVersion} q={q} value={answer} change={change} submit={()=>void submit()}/>
+     <details key={'rubric-'+resetVersion} className="rubric"><summary>채점 기준</summary><p>{q.criteria}</p></details>
      {feedback&&<section role="status" tabIndex={-1} ref={result} className={'feedback '+feedback.state}>
       <strong>{feedback.state==='correct'?'정답입니다':feedback.state==='partial'?'부분 정답':feedback.state==='empty'?'입력 필요':'다시 확인해 보세요'}</strong>
       <p>{feedback.message}</p>
@@ -130,8 +140,8 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
    <footer className="practice-actions" aria-label="실습 조작">
     <button className="button primary" disabled={busy} onClick={()=>void submit()}><Check size={17}/>{busy?'채점 중':'채점하기'}</button>
     <button className="button" onClick={hint}><Lightbulb size={16}/> 힌트 <span className="counter">{entry.hints}/{q.hints.length}</span></button>
-    <button className="button" onClick={()=>{update(e=>({...e,revealed:true}));setReview(true)}}><Eye size={16}/> 정답 및 해설 보기</button>
-    <button className="button" onClick={()=>{change(blank(q));setResetVersion(n=>n+1)}}><RotateCcw size={15}/> 초기화</button>
+    <button className="button" onClick={()=>{update(e=>({...e,revealed:true}));setShowExpected(true);setReview(true)}}><Eye size={16}/> 정답 및 해설 보기</button>
+    <button className="button" onClick={resetQuestion}><RotateCcw size={15}/> 초기화</button>
    </footer>
    </section>
   </div>
@@ -140,7 +150,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
    <span className="dock-position">{`Chapter ${pad(q.chapter)} · ${position} / ${total}`}</span>
    <button className="button dock-next" aria-label="다음 문제" disabled={!next} onClick={next}><span>다음</span><ArrowRight size={16}/></button>
   </nav>
-  {review&&<Modal label="정답 및 해설" wide close={()=>setReview(false)}><AnswerReview q={q} expected={expected}/></Modal>}
+  {review&&<Modal label="정답 및 해설" wide close={()=>setReview(false)} actions={<button className="button small" onClick={resetQuestion}><RotateCcw size={15}/> 실습 초기화</button>}><AnswerReview q={q} expected={expected}/></Modal>}
  </>
 }
 

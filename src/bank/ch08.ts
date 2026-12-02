@@ -7,7 +7,7 @@ p(8,'sql',[86,'기초','ERD를 이용한 예약 조회 SQL','필요한 테이블
   'SELECT b~bookid, f~seatsmax, c~name FROM sbook AS b INNER JOIN sflight AS f ON b~carrid = f~carrid AND b~connid = f~connid INNER JOIN scustom AS c ON b~customid = c~id INTO TABLE @DATA(result).',
   '예약과 같은 노선의 다른 날짜가 결과에 들어오는지 확인하세요.'),
  primaryTables:['SBOOK'],
- steps:['필드 정의에서 출력 열마다 원본 카드를 찾고 한 행의 단위를 정합니다.','참조 관계에서 예약을 출발점으로 하여 두 부모에 도달할 조건을 적습니다.','SELECT 열 목록 → FROM 기준 테이블 → INNER JOIN과 ON → INTO TABLE 순으로 문장을 작성합니다. 채점 후 결과의 행 수를 현재 클라이언트 예약 건수와 비교합니다.'],
+ steps:['필드 정의에서 출력 열마다 원본 카드를 찾고 한 행의 단위를 정합니다.','참조 관계에서 예약을 출발점으로 하여 두 부모에 도달할 조건을 적습니다.','수업 구문법에서는 SELECT 열 목록 → INTO TABLE → FROM → INNER JOIN과 ON 순서로 작성합니다. 채점 후 결과의 행 수를 현재 클라이언트 예약 건수와 비교합니다.'],
 }),
 p(8,'sql',[87,'기초','PK와 FK로 INNER JOIN','주문 헤더에 거래처명을 결합한다.',['ZORDER_H','ZCUSTOMER'],'거래처와 연결된 주문만 보고한다.','출력 열은 주문 번호, 거래처명 순서입니다. INNER JOIN으로 연결하세요.','공통 의미를 갖는 열끼리 비교합니다.','헤더가 저장한 거래처 번호가 거래처 원본에서 어느 필드에 해당하는지 찾아 ON에 사용하세요.','INNER JOIN은 조건이 충족되는 쌍만 출력한다. 이름은 고객 테이블에서 가져오고 헤더는 거래처 코드를 사용해 가리킨다.'],sql(
  'SELECT h~order_id, c~customer_name FROM zorder_h AS h INNER JOIN zcustomer AS c ON h~customer_id = c~customer_id INTO TABLE @DATA(result).',
