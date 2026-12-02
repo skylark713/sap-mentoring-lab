@@ -1,18 +1,30 @@
-import { useId,useLayoutEffect,useRef,useState,type KeyboardEvent } from 'react'
-import { ArrowDown,ArrowUp,Copy,Database,GitBranch,Plus,RotateCcw,Trash2 } from 'lucide-react'
+import { useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type ReactNode } from 'react'
+import { ArrowDown,ArrowUp,Copy,Database,GitBranch,Maximize2,Plus,RotateCcw,Trash2 } from 'lucide-react'
 import { tables,type Row } from './models'
 import { cards,type Answer,type Ddic,type DdicField,type Design,type Entity,type Question,type Relation } from './bank/schema'
 import { settings } from './bank/ch07'
 import { checkDdic } from './grade'
-import type { Grid } from './sql'
+import { type Grid,type GridDifference } from './sql'
+import { Modal } from './Modal'
 
-export function DataGrid({columns,rows}:{columns:string[];rows:unknown[][]}){
- return <div className="table-scroll"><table><thead><tr>{columns.map((c,i)=><th key={i}>{c}</th>)}</tr></thead><tbody>
-  {rows.map((row,i)=><tr key={i}>{row.map((value,j)=><td key={j}>{value==null?<span className="null">NULL</span>:String(value)}</td>)}</tr>)}
+export function DataGrid({columns,rows,headers,marks,stick=false}:{columns:string[];rows:unknown[][];headers?:ReactNode[];marks?:number[][];stick?:boolean}){
+ return <div className={stick?'table-scroll data-scroll':'table-scroll'} tabIndex={stick?0:undefined}><table><thead><tr>{columns.map((c,i)=><th scope="col" key={i}>{c}{headers?.[i]}</th>)}</tr></thead><tbody>
+  {rows.map((row,i)=><tr key={i}>{row.map((value,j)=><td className={marks?.[i]?.includes(j)?'changed-cell':undefined} key={j}>{value==null?<span className="null">NULL</span>:String(value)}</td>)}</tr>)}
   {!rows.length&&<tr><td colSpan={columns.length||1} className="muted">반환된 행이 없습니다.</td></tr>}
  </tbody></table></div>
 }
-export function SqlGrid({grid}:{grid:Grid}){return <DataGrid columns={grid.columns} rows={grid.values}/>}
+export function SqlGrid({grid}:{grid:Grid}){return <DataGrid columns={grid.columns} rows={grid.values} stick/>}
+export function SqlComparison({delta}:{delta:GridDifference}){
+ return <div className="sql-difference">
+  {delta.columnMismatch&&<p>열 개수가 다릅니다. SELECT에 포함한 열을 확인하세요.</p>}
+  {delta.missing.values.length>0&&<section><h4>누락된 행 · {delta.missing.values.length}행</h4><SqlGrid grid={delta.missing}/></section>}
+  {delta.extra.values.length>0&&<section><h4>추가된 행 · {delta.extra.values.length}행</h4><SqlGrid grid={delta.extra}/></section>}
+  {delta.changed.length>0&&<section><h4>값이 다른 행 · {delta.changed.length}행</h4>
+   <DataGrid columns={['구분',...delta.missing.columns]} rows={delta.changed.flatMap(r=>[['기대',...r.expected],['실제',...r.actual]])}
+    marks={delta.changed.flatMap(r=>[[],r.columns.map(i=>i+1)])} stick/>
+  </section>}
+ </div>
+}
 const toggle = (list:string[],value:string) => list.includes(value)?list.filter(x=>x!==value):[...list,value]
 const emptyRel = (child=''):Relation=>({child,parent:'',mapping:{},cardinality:''})
 const ordered = (q:Question) => [...q.options??[]].sort((a,b)=> a.localeCompare(b,'ko')).sort((a,b)=>
@@ -22,31 +34,46 @@ function Select({label,value,options,onChange,placeholder='선택하세요'}:{la
   <option value="">{placeholder}</option>{options.map(x=><option key={x}>{x}</option>)}
  </select></label>
 }
-export function ReferencePane({q,expected,comparison}:{q:Question;expected?:Grid;comparison?:Grid}){
- const [name,setName]=useState(q.tables[0])
- const [mode,setMode]=useState<'data'|'fields'|'rules'|'result'>(q.kind==='sql'&&!q.steps?'result':'data')
+function ReferenceTable({name,related,showConstraints}:{name:string;related:string[];showConstraints:boolean}){
  const t=tables[name]
- const columns=t.fields.map(f=>f.name)
+ const refs=showConstraints?t.refs.filter(ref=>related.includes(ref.parent)):[]
+ const [types,setTypes]=useState(false)
+ const keyCount=t.fields.filter(f=>f.key).length
  return <>
-  <div className="tabs" aria-label="자료 보기">
-   {(['data','fields','rules',...(q.kind==='sql'?['result']:[])] as typeof mode[]).map((tab,i)=>
-    <button key={tab} aria-pressed={tab===mode} className={tab===mode?'selected':''} onClick={()=>setMode(tab)}>{['샘플 데이터','필드 정의','참조 관계','기대 결과'][i]}</button>)}
-  </div>
-  {mode==='result'?<div className="pane-inner">{expected?<SqlGrid grid={expected}/>:<p className="muted">기대 결과 준비 중</p>}
-   {comparison&&<details><summary>{q.comparison?.label??'비교용 INNER JOIN 결과'}</summary><SqlGrid grid={comparison}/></details>}</div>:
-  <div className="pane-inner">
-   <div className="table-tabs" aria-label="테이블">{q.tables.map(n=><button key={n} className={n===name?'selected':''} onClick={()=>setName(n)}>{n}</button>)}</div>
-   <div className="dataset-title"><Database size={15}/><strong>{t.label}</strong><span>{t.rows.length}행</span></div>
-   {mode==='data'&&<DataGrid columns={columns} rows={t.rows.map(r=>columns.map(c=>r[c]))}/>}
-   {mode==='fields'&&<DataGrid columns={['필드','자료형','길이','PK','의미']} rows={t.fields.map(f=>[f.name,f.type,f.length,f.key?'✓':'',f.label])}/>}
-   {mode==='rules'&&<div className="reference-rules">
-    <p>{t.rule}</p>
-    {t.refs.map(ref=><div className="rel-chip" key={ref.parent}><GitBranch size={15}/><div><strong>{name} → {ref.parent}</strong><small>{Object.entries(ref.mapping).map(([a,b])=>a+' → '+b).join(' · ')}{ref.optional?' · 선택':''}</small></div></div>)}
-    {!t.refs.length&&<p className="muted">이 테이블에서 나가는 참조가 없습니다.</p>}
-   </div>}
-   <p className="data-note">{name.startsWith('Z')?'교육용 가상 Z 테이블입니다.':'SAP Flight Model을 바탕으로 필요한 필드만 표시합니다. 샘플은 독립적으로 작성했습니다.'}</p>
-  </div>}
+  <DataGrid columns={t.fields.map(f=>f.name)} rows={t.rows.map(row=>t.fields.map(f=>row[f.name]))} stick
+   headers={t.fields.map(f=><span className="field-meta">
+    <span>{f.label}</span>
+    {showConstraints&&f.key&&<b className="field-badge" title={keyCount>1?'복합 키에 포함된 필드':'기본 키'}>{keyCount>1?'복합 PK':'PK'}</b>}
+    {refs.some(ref=>Object.hasOwn(ref.mapping,f.name))&&<b className="field-badge fk-badge" title="외래 키">FK</b>}
+    {types&&<small>{f.type} · {f.length}</small>}
+   </span>)}/>
+  <button className="text-button field-details" aria-expanded={types} onClick={()=>setTypes(v=>!v)}>{types?'자료형·길이 숨기기':'자료형·길이 보기'}</button>
+  {refs.length>0&&<details className="reference-rules"><summary>주어진 참조 관계</summary>
+   {refs.map(ref=><div className="rel-chip" key={ref.parent}><GitBranch size={15}/><div><strong>{name} → {ref.parent}</strong><small>{Object.entries(ref.mapping).map(([a,b])=>a+' → '+b).join(' · ')}{ref.optional?' · 선택':''}</small></div></div>)}
+  </details>}
  </>
+}
+export function ReferencePane({q,expected,comparison}:{q:Question;expected?:Grid;comparison?:Grid}){
+ const [zoom,setZoom]=useState<string>()
+ // Schema constraints are given evidence in row editing and SQL. In design or concept questions
+ // the same metadata may be the answer, so only field meanings, attributes and sample rows are shown.
+ const showConstraints=q.kind==='sql'||q.kind==='rows'
+ return <div className="reference-data">
+  {q.kind==='sql'&&<section className="data-card expected-data" aria-label="기대 결과">
+   {q.steps?<details open><summary>기대 결과{expected&&' · '+expected.values.length+'행'}</summary>{expected&&<SqlGrid grid={expected}/>}</details>:
+    <><h3>기대 결과{expected&&' · '+expected.values.length+'행'}</h3>{expected&&<SqlGrid grid={expected}/>}</>}
+   {q.tables.some(name=>tables[name].fields.some(field=>field.name==='MANDT'))&&<p className="data-scope">실행 범위는 클라이언트 100입니다.</p>}
+   {comparison&&<details><summary>{q.comparison?.label??'비교용 INNER JOIN 결과'}</summary><SqlGrid grid={comparison}/></details>}
+  </section>}
+  {q.tables.map(name=><article className="data-card" key={name} aria-label={name+' 참고 테이블'}>
+   <header><h3><code>{name}</code><span>{tables[name].label} · {tables[name].rows.length}행</span></h3>
+    <button className="icon-btn" aria-label={name+' 테이블 확대'} onClick={()=>setZoom(name)}><Maximize2 size={15}/></button></header>
+   <ReferenceTable name={name} related={q.tables} showConstraints={showConstraints}/>
+  </article>)}
+  {zoom&&<Modal label={zoom+' · '+tables[zoom].label} wide close={()=>setZoom(undefined)}><div className="modal-content zoom-table">
+   <ReferenceTable name={zoom} related={q.tables} showConstraints={showConstraints}/>
+  </div></Modal>}
+ </div>
 }
 function RowsEditor({name,rows,change}:{name:string;rows:Row[];change:(value:Row[])=>void}){
  const fields=tables[name].fields
@@ -227,7 +254,8 @@ function CodeEditor({value,change,submit}:{value:string;change:(s:string)=>void;
   requestAnimationFrame(()=>input.current?.setSelectionRange(start+text.length,start+text.length))
  }
  function keys(e:KeyboardEvent<HTMLTextAreaElement>){
-  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();submit();return}
+  if(e.nativeEvent.isComposing) return
+  if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(!e.repeat&&!e.shiftKey&&!e.altKey) submit();return}
   const {selectionStart:start,selectionEnd:end}=e.currentTarget
   if(e.key==='Tab'&&!e.shiftKey&&start===end&&value.slice(value.lastIndexOf('\n',start-1)+1,start).trim()===''){e.preventDefault();insert('  ',start,end)}
   if(e.key==='Enter'){e.preventDefault();const previous=value.slice(0,start).split('\n').at(-1)??'';insert('\n'+(previous.match(/^\s*/)?.[0]??''),start,end)}
