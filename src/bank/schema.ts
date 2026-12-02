@@ -24,17 +24,18 @@ export type SqlLesson = {
  classic:string; modern:string; declarations:string; concept:string; takeaway:string
  codeNotes:[string,string][]; rules:SqlJoinRule[]; note?:string; bindings?:Record<string,string|number>
 }
-export type OptionTable = {columns:string[]; rows:Record<string,string[]>}
+export type OptionTable = {columns:string[]; rows:Record<string,string[]>; comparison?:{label:string;values:string[]}}
+type CardinalityScope = {child:string;parent:string}
 export type ExerciseType = keyof Payloads
 export type Answer = Payloads[ExerciseType]
 export type Question<K extends ExerciseType = ExerciseType> = {
  id:string; displayId:string; chapter:number; level:Level; title:string; goal:string; context:string; task:string;
  tables:string[]; hints:[string,string]; explanation:string; concept:string; resource:string;
  kind:K; solution:Payloads[K]; alternatives?:Payloads[K][]; wrong:Payloads[K]; criteria:string; error:string;
- options?:string[]; entries?:string[]; focus?:string; related?:string[];
+ options?:string[]; optionLabels?:Record<string,string>; entries?:string[]; focus?:string; related?:string[];
  starter?:Payloads[K]; optionTable?:OptionTable; optionReasons?:Record<string,string>; givenDesign?:Design;
  revision?:number; primaryTables?:string[]; predictResult?:boolean; sqlLesson?:SqlLesson;
- steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>;
+ steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>; cardinalityScope?:CardinalityScope;
  extraData:Record<string, Row[]>;
 }
 export const docs = {
@@ -47,10 +48,10 @@ export const docs = {
 type Base = [number,Level,string,string,string[],string,string,string,string,string]
 export type Config<K extends ExerciseType> = {
  solution:Payloads[K]; alternatives?:Payloads[K][]; wrong:Payloads[K]; criteria:string; error:string;
- options?:string[]; entries?:string[]; focus?:string; related?:string[];
+ options?:string[]; optionLabels?:Record<string,string>; entries?:string[]; focus?:string; related?:string[];
  starter?:Payloads[K]; optionTable?:OptionTable; optionReasons?:Record<string,string>; givenDesign?:Design;
  revision?:number; primaryTables?:string[]; predictResult?:boolean; sqlLesson?:SqlLesson;
- steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>; resource?:string; extraData?:Record<string, Row[]>
+ steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>; cardinalityScope?:CardinalityScope; resource?:string; extraData?:Record<string, Row[]>
 }
 export function problem<K extends ExerciseType>(sourceChapter:number, kind:K, data:Base, config:Config<K>):Question<K> {
  const [number,level,title,goal,names,context,task,hint1,hint2,explanation] = data
@@ -66,6 +67,10 @@ export const decision = (solution:string, wrong:string, options:string[], error:
  ({solution,wrong,options:[solution,...options],criteria:'업무 규칙 또는 주어진 데이터에 맞는 이유와 결과를 선택한다.',error})
 export const select = (solution:string[], wrong:string[], options:string[], error:string):Config<'multi'> =>
  ({solution,wrong,options,criteria:'요구사항을 만족하는 항목을 빠짐없이 선택한다.',error})
+// Choice values are persisted. Change their labels without invalidating an equivalent saved answer.
+export function labelOptions<K extends 'choice'|'multi'>(config:Config<K>,labels:string[]):Config<K>{
+ return {...config,optionLabels:Object.fromEntries(config.options!.map((option,index)=>[option,labels[index]]))}
+}
 type ReviewedOption = [label:string, correct:boolean, reason:string]
 function reviewedOptions(options:ReviewedOption[],error:string){
  return {

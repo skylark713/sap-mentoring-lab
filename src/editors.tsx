@@ -54,7 +54,7 @@ function ReferenceTable({name,related,showConstraints}:{name:string;related:stri
   </details>}
  </>
 }
-export const optionLabel=(q:Question,option:string)=>q.optionTable?'선택지 '+String.fromCharCode(65+(q.options??[]).indexOf(option)):option
+export const optionLabel=(q:Question,option:string)=>q.optionTable?'선택지 '+String.fromCharCode(65+(q.options??[]).indexOf(option)):q.optionLabels?.[option]??option
 export function ReferencePane({q,expected,comparison,revealResult=false}:{q:Question;expected?:Grid;comparison?:Grid;revealResult?:boolean}){
  const [zoom,setZoom]=useState<string>()
  const showConstraints=q.kind==='sql'||q.kind==='rows'
@@ -68,6 +68,7 @@ export function ReferencePane({q,expected,comparison,revealResult=false}:{q:Ques
  </article>
  const references=q.tables.flatMap(child=>tables[child].refs.filter(ref=>q.tables.includes(ref.parent)).map(ref=>({child,...ref})))
  return <div className="reference-data">
+  {q.tables.some(name=>tables[name].model==='A')&&<p className="data-scope">항공 예약 표는 SAP Flight Model의 테이블 이름을 사용한 교육용 데이터입니다. 실습에 필요한 필드와 행만 제공합니다.</p>}
   {q.givenDesign&&<section className="data-card" aria-label="주어진 ERD"><h3>주어진 ERD</h3><DesignDiagram design={q.givenDesign}/></section>}
   {visible.map(dataCard)}
   {extra.length>0&&<details className="extra-tables"><summary>추가 참고 테이블 · {extra.length}개</summary>{extra.map(dataCard)}</details>}
@@ -91,7 +92,8 @@ function TableChoices({q,value,change}:{q:Question;value:Answer;change:(value:An
  const sample=q.optionTable!
  const multiple=q.kind==='multi'
  return <div className="table-scroll"><table className="option-table"><thead><tr><th scope="col">선택</th>{sample.columns.map(column=><th scope="col" key={column}>{column}</th>)}</tr></thead>
-  <tbody>{q.options?.map(option=>{
+  <tbody>{sample.comparison&&<tr><th scope="row">{sample.comparison.label}</th>{sample.comparison.values.map((value,i)=><td key={i}>{value}</td>)}</tr>}
+   {q.options?.map(option=>{
    const checked=multiple?(value as string[]).includes(option):value===option
    return <tr key={option} className={checked?'selected':undefined}>
     <th scope="row"><label><input type={multiple?'checkbox':'radio'} name={q.id} aria-label={optionLabel(q,option)} checked={checked}
@@ -193,7 +195,7 @@ function ErdEditor({q,value,change}:{q:Question;value:Design;change:(d:Design)=>
   change({...value,entities:items})
  }
  return <>
-  <p className="editor-help">필요한 테이블과 기본 키를 정하세요. 외래 키를 저장하는 테이블에서 원본 테이블로 연결합니다.</p>
+  <p className="editor-help">필요한 테이블과 기본 키를 정하세요. 외래 키 값을 저장하는 테이블에서 참조 대상 테이블로 연결합니다.</p>
   <div className="controls align-end">
    <Select label="추가할 테이블" value={name} options={q.tables.filter(t=>!value.entities.some(e=>e.name===t))} onChange={setName}/>
    <button className="button small" disabled={!name} onClick={()=>{change({...value,entities:[...value.entities,{name,keys:[],fields:[]}]});setName('')}}><Plus size={15}/> 테이블 생성</button>
@@ -332,7 +334,7 @@ export function Editor({q,value,change,submit}:{q:Question;value:Answer;change:(
    return <div className="option-list">{options.map(option=>{
     const checked=multiple?(value as string[]).includes(option):value===option
     return <label className={checked?'selected':''} key={option}>
-     <input type={multiple?'checkbox':'radio'} name={q.id} value={option} checked={checked} onChange={()=>change(multiple?toggle(value as string[],option):option)}/>{option}
+     <input type={multiple?'checkbox':'radio'} name={q.id} value={option} checked={checked} onChange={()=>change(multiple?toggle(value as string[],option):option)}/>{optionLabel(q,option)}
     </label>
    })}</div>
   }

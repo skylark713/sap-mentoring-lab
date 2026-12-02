@@ -2,6 +2,7 @@ import { primary,tables,type Row } from './models'
 import { cards,type Answer,type Design,type Ddic,type Question,type Relation } from './bank/schema'
 import { joinRequirementsIssue } from './abapQuery'
 import { compareGrids,equalGrid,SqlInputError,type Grid,type GridDifference,type SqlEngine } from './sql'
+import { reasonsFor } from './learning/optionReview'
 
 export type Grade = { state:'empty'|'partial'|'wrong'|'correct'; message:string; grid?:Grid; delta?:GridDifference }
 const result=(state:Grade['state'],message:string,grid?:Grid):Grade=>({state,message,grid})
@@ -42,8 +43,13 @@ export function checkRows(name:string,rows:Row[],lookup:Record<string,Row[]>):st
 function relationIssue(rel:Relation,childFields:string[],parentKeys:string[]):string|undefined{
  if(!rel.child||!rel.parent||!cards.includes(rel.cardinality)) return 'FK 테이블과 체크 테이블, 카디널리티를 모두 입력하세요.'
  if(rel.checkField&&!Object.hasOwn(rel.mapping,rel.checkField)) return '선택한 Check Field가 매핑에 포함되어야 합니다.'
- if(!parentKeys.length||!sameSet(Object.values(rel.mapping),parentKeys)||Object.keys(rel.mapping).some(key=>!childFields.includes(key)))
-  return 'Foreign Key Field Mapping을 확인하세요. 체크 테이블의 키를 빠짐없이 한 번씩 매핑해야 합니다.'
+ const targets=Object.values(rel.mapping)
+ if(!parentKeys.length||!sameSet(targets,parentKeys)||Object.keys(rel.mapping).some(key=>!childFields.includes(key))){
+  const missing=parentKeys.filter(key=>!targets.includes(key))
+  return 'Foreign Key Field Mapping을 확인하세요. '+(missing.length
+   ?rel.parent+'에서 '+missing.join(', ')+'에 대응하는 FK 필드가 빠졌습니다.'
+   :rel.parent+'의 키만 FK 필드와 각각 한 번씩 연결하세요.')
+ }
 }
 function cardinalityFeedback(chosen:string,expected:string):string{
  const [from,to]=chosen.split(':')
@@ -68,6 +74,8 @@ export function checkDdic(ddic:Ddic):string|undefined {
  if(settings.Object==='Transparent Table'){
   if(!fields[0].key||fields.some((f,i)=>f.key&&i>0&&!fields[i-1].key)) return '테이블의 Key Field는 선두에 연속으로 정의하세요.'
  } else if(fields.some(f=>f.key)) return '이 객체 실습에서는 DB 기본 키를 설정하지 않습니다.'
+ if(settings.CheckField&&(!foreign||!Object.hasOwn(foreign.mapping,settings.CheckField)))
+  return '입력 검사의 Check Field '+settings.CheckField+'을 Check Table의 대응 필드와 매핑하세요.'
  if(foreign){
   const problem=relationIssue(foreign,fields.map(f=>f.name),tables[foreign.parent]?primary(foreign.parent):[])
   if(problem) return problem
@@ -130,11 +138,14 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
    if(new Set(candidates).size!==candidates.length) return mismatch(false,'선택한 키 값이 같은 행이 두 개 이상 있습니다. 업무에서 한 행을 고유하게 찾는 조합인지 확인하세요.')
   }
   if(sameSet(values,expected)) return correct()
-  if(q.kind==='multi'&&values.some(v=>expected.includes(v))){
+  if(q.kind==='multi'){
    const missing=expected.some(v=>!values.includes(v))
    const extra=values.some(v=>!expected.includes(v))||new Set(values).size!==values.length
+   const wrongChoice=values.find(v=>!expected.includes(v))
+   const detail=(wrongChoice&&reasonsFor(q)[wrongChoice])||q.error
+   if(!values.some(v=>expected.includes(v))) return mismatch(false,detail)
    return mismatch(true,(missing&&extra?'맞는 선택지가 일부 빠졌고 조건에 맞지 않는 항목도 포함했습니다.':
-    missing?'조건을 만족하는 항목이 더 있습니다.':'조건을 만족하지 않는 항목도 선택했습니다.')+' '+q.error)
+    missing?'조건을 만족하는 항목이 더 있습니다.':'조건을 만족하지 않는 항목도 선택했습니다.')+' '+detail)
   }
   return mismatch(values.some(v=>expected.includes(v)))
  }
@@ -145,17 +156,19 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
  if(q.kind==='fk'){
   const a=answer as Relation
   const e=q.solution as Relation
-  if(a.parent&&a.parent!==e.parent) return mismatch(false,'참조 값을 저장하는 쪽과 원본 값을 확인하는 쪽의 방향을 다시 살펴보세요.')
+  if(a.parent&&a.parent!==e.parent) return mismatch(false,a.child+'에서 참조할 값의 등록 여부를 '+a.parent+'에서 확인할 수 있는지 살펴보세요.')
   const issue=relationIssue(a,tables[a.child]?.fields.map(f=>f.name)??[],tables[a.parent]?primary(a.parent):[])
   if(issue) return mismatch(Boolean(a.parent),issue)
   if(a.cardinality!==e.cardinality) return mismatch(true,cardinalityFeedback(a.cardinality,e.cardinality))
-  return json(a)===json(e)?correct():mismatch(true,'체크 필드와 양쪽 필드의 업무 의미가 서로 대응하는지 확인하세요.')
+  return json(a)===json(e)?correct():mismatch(true,q.error)
  }
  if(q.kind==='erd'){
   const a=answer as Design
   const candidates=[q.solution,...q.alternatives??[]] as Design[]
   if(a.entities.some(e=>!e.keys.length||new Set(e.keys).size!==e.keys.length||e.keys.some(k=>!e.fields.includes(k))))
    return mismatch(true,'각 테이블의 기본 키는 추가한 필드에서 구별되는 최소 조합으로 선택하세요.')
+  if(a.entities.some(e=>e.unique?.some(group=>!group.length||new Set(group).size!==group.length||group.some(f=>!e.fields.includes(f)))))
+   return mismatch(true,'UNIQUE에는 같은 테이블에 있는 필드를 중복 없이 선택하세요.')
   for(const [name,required] of Object.entries(q.requiredUnique??{})){
    const entity=a.entities.find(e=>e.name===name)
    if(!entity) continue
@@ -166,8 +179,10 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
   const valid=a.relations.every(r=>!relationIssue(r,a.entities.find(t=>t.name===r.child)?.fields??[],a.entities.find(t=>t.name===r.parent)?.keys??[]))
   if(!valid) return mismatch(true,'관계가 가리키는 테이블과 원본 키 매핑을 확인하세요.')
   const entities=(items:Design['entities'])=>items.map(t=>{
-   // Stating the primary key again as UNIQUE does not change what the design allows.
-   const unique=(t.unique??[]).filter(group=>!group.every(f=>t.fields.includes(f))||!t.keys.every(k=>group.includes(k)))
+   // A UNIQUE superset of a declared key adds no restriction.
+   const groups=[...new Map(t.unique?.map(group=>[json(bag(group)),group])).values()]
+   const unique=groups.filter(group=>!t.keys.every(k=>group.includes(k))&&
+    !groups.some(other=>other.length<group.length&&other.every(field=>group.includes(field))))
    return {...t,fields:bag(t.fields),keys:bag(t.keys),unique:bag(unique.map(bag))}
   })
   if(candidates.some(e=>sameSet(entities(a.entities),entities(e.entities))&&sameSet(a.relations,e.relations))) return correct()
@@ -182,12 +197,12 @@ export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise
   const e=q.solution as Ddic
   const issue=checkDdic(a)
   if(issue) return mismatch(a.fields.length>0,issue)
-  if(a.stage!=='active') return mismatch(true,'저장, 검사, 활성화 순서로 작업을 완료하세요.')
+  if(a.stage!=='active') return mismatch(true,'설정 검사 및 활성화를 실행한 뒤 채점하세요.')
   const fields=a.fields.map(f=>({...f,name:f.name.trim().toUpperCase(),element:f.element.trim().toUpperCase()}))
   const differentSettings=Object.keys(e.settings).filter(key=>a.settings[key]!==e.settings[key])
   if(differentSettings.length) return mismatch(true,'업무 조건과 맞지 않거나 누락된 설정: '+differentSettings.join(', '))
   if(json(fields)!==json(e.fields)) return mismatch(true,'필드의 순서, 식별 키, 데이터 요소, 타입과 길이를 다시 확인하세요.')
   return json({...a,fields})===json(e)?correct():mismatch(true,'체크 테이블과 외래 키 설정을 다시 확인하세요.')
  }
- return answer===q.solution?correct():mismatch(false,q.optionReasons?.[String(answer)]??q.error)
+ return answer===q.solution?correct():mismatch(false,(q.kind==='choice'&&reasonsFor(q)[String(answer)])||q.error)
 }

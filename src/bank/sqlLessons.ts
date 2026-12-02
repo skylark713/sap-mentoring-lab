@@ -25,7 +25,7 @@ function join(kind:SqlJoinRule['kind'],from:string,to:string,fields:string[],fee
 const bookingFlight=join('inner','SBOOK','SFLIGHT',['CARRID','CONNID','FLDATE'],'예약과 운항편을 INNER JOIN하고 ON에서 항공사·노선·운항일의 일치를 모두 보장하세요.')
 const bookingCustomer:SqlJoinRule={
  kind:'inner',from:'SBOOK',to:'SCUSTOM',keys:[['CUSTOMID','ID']],
- feedback:'예약의 고객번호 CUSTOMID와 고객 원본의 ID를 ON에서 연결하세요.',
+ feedback:'예약의 고객번호 CUSTOMID와 고객 테이블의 ID를 ON에서 연결하세요.',
 }
 const orderCustomer=join('inner','ZORDER_H','ZCUSTOMER',['CUSTOMER_ID'],'주문과 거래처를 CUSTOMER_ID로 INNER JOIN하세요.')
 const keepCustomer=join('preserve','ZCUSTOMER','ZORDER_H',['CUSTOMER_ID'],'OUTER JOIN에서 주문이 없는 거래처도 보존하고 ON에서 CUSTOMER_ID를 연결하세요.')
@@ -45,7 +45,7 @@ export const sqlLessons:Record<string,SqlLesson>={
    '   AND b~fldate = f~fldate','  INNER JOIN scustom AS c','    ON b~customid = c~id'],
  },{
   concept:'INNER JOIN은 ON 조건에 맞는 쌍만 남깁니다. 별칭 b, f, c는 같은 이름의 필드가 어느 표에서 왔는지 구분합니다.',
-  takeaway:'예약 한 건을 먼저 정하고, 그 예약에서 날짜별 운항편과 고객 원본을 각각 한 건씩 찾습니다.',
+  takeaway:'예약 한 건을 먼저 정하고, 그 예약에서 날짜별 운항편과 고객 테이블의 행을 각각 한 건씩 찾습니다.',
   rules:[bookingFlight,bookingCustomer],
   codeNotes:[['FROM sbook AS b','예약 번호가 있는 표에서 시작합니다.'],['INNER JOIN sflight','항공사·노선·운항일을 모두 비교해 좌석을 가져옵니다.'],
    ['ON b~customid = c~id','예약의 고객 번호로 고객명을 찾습니다. 실습은 현재 클라이언트 100을 자동 적용합니다.']],
@@ -55,7 +55,7 @@ export const sqlLessons:Record<string,SqlLesson>={
   from:['  FROM zorder_h AS h','  INNER JOIN zcustomer AS c','    ON h~customer_id = c~customer_id'],
  },{
   concept:'외래 키는 다른 표의 원본 행을 찾는 값입니다. JOIN에서는 두 값이 같은 의미를 가져야 합니다.',
-  takeaway:'주문 번호는 출력하고, 원본 연결에는 주문에 저장된 거래처 번호를 사용합니다.',
+  takeaway:'주문 번호는 출력하고, 거래처 테이블을 연결할 때는 주문에 저장된 거래처 번호를 사용합니다.',
   rules:[orderCustomer],
   codeNotes:[['SELECT h~order_id c~customer_name','주문 번호와 고객명 두 열을 요청 순서로 가져옵니다.'],
    ['ON h~customer_id = c~customer_id','주문 자체의 번호 대신 양쪽 거래처 번호를 비교합니다.']],
@@ -86,7 +86,7 @@ export const sqlLessons:Record<string,SqlLesson>={
   concept:'복합 키는 몇 개의 열을 함께 비교해야 같은 행을 찾을 수 있는 식별자입니다.',
   takeaway:'항공사와 노선만 같으면 다른 날짜 예약도 붙습니다. 현재 클라이언트를 적용한 뒤에도 운항일을 ON에서 함께 비교하세요.',
   rules:[bookingFlight],
-  codeNotes:[['FROM sflight AS f','날짜별 항공편과 좌석 수의 원본입니다.'],['INNER JOIN sbook AS b','매치된 예약만 가져옵니다.'],
+  codeNotes:[['FROM sflight AS f','날짜별 항공편과 좌석 수를 저장합니다.'],['INNER JOIN sbook AS b','운항편에 연결된 예약만 가져옵니다.'],
    ['ON CARRID · CONNID · FLDATE','동일 항공사, 노선, 날짜를 모두 확인합니다.']],
  }),
  Q092:solution({
@@ -107,7 +107,7 @@ export const sqlLessons:Record<string,SqlLesson>={
   concept:'한 조회에서 두 표 이상을 연결할 때는 각 관계의 키를 따로 확인합니다. 참조 값과 원본 값의 필드명은 다를 수 있습니다.',
   takeaway:'노선 번호는 항공사 안에서만 유일합니다. 항공사를 생략하면 다른 항공사의 출발 도시가 붙습니다.',
   rules:[bookingCustomer,join('inner','SBOOK','SPFLI',['CARRID','CONNID'],'노선을 연결하는 ON에서 항공사와 노선 번호를 모두 비교하세요.')],
-  codeNotes:[['JOIN scustom AS c','예약 고객 번호와 원본 ID를 연결합니다.'],['JOIN spfli AS r','항공사와 노선의 조합으로 출발 도시를 찾습니다.']],
+  codeNotes:[['JOIN scustom AS c','예약 고객 번호와 고객 테이블의 ID를 연결합니다.'],['JOIN spfli AS r','항공사와 노선의 조합으로 출발 도시를 찾습니다.']],
  }),
  Q094:solution({
   fields:[['h~customer_id','customer_id','zorder_h-customer_id'],['COUNT( DISTINCT h~order_id ) AS order_count','order_count','i'],['SUM( i~qty ) AS total_qty','total_qty','i']],
@@ -147,8 +147,8 @@ export const sqlLessons:Record<string,SqlLesson>={
  },{
   concept:'한 품목에서 자재를 거쳐 주 공급업체를 한 곳씩 찾고, 공급업체별 수량을 더합니다.',
   takeaway:'같은 숫자가 들어 있는 별도 품목은 각각 합산합니다. 품목별 조회 결과가 여러 행으로 늘어나지 않는지도 확인하세요.',
-  rules:[join('inner','ZORDER_I','ZMATERIAL',['MATERIAL_ID'],'품목의 자재 코드를 자재 원본과 ON에서 연결하세요.'),
-   join('inner','ZMATERIAL','ZSUPPLIER',['SUPPLIER_ID'],'자재 원본의 주 공급업체 코드를 공급업체 원본과 ON에서 연결하세요.')],
+  rules:[join('inner','ZORDER_I','ZMATERIAL',['MATERIAL_ID'],'품목의 자재 코드를 자재 테이블의 MATERIAL_ID와 ON에서 연결하세요.'),
+   join('inner','ZMATERIAL','ZSUPPLIER',['SUPPLIER_ID'],'자재의 주 공급업체 코드를 공급업체 테이블의 SUPPLIER_ID와 ON에서 연결하세요.')],
   codeNotes:[['JOIN zmaterial → JOIN zsupplier','품목에서 자재를 찾고 자재에서 공급업체를 찾습니다.'],['SUM( i~qty )','공급업체가 같은 각 품목 수량을 더합니다.'],
    ['GROUP BY 공급업체 번호·이름','보고서에는 공급업체 단위로 한 행을 만듭니다.']],
  },{tail:['  GROUP BY s~supplier_id, s~supplier_name']}),

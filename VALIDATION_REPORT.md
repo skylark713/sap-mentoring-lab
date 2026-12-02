@@ -197,3 +197,29 @@ Pages의 /sap-mentoring-lab/ 경로에서 기존 테스트 18개와 회귀 테�
 - 실제 창을 띄운 Chromium에서 1440×900 일반 창, 1920×1080 전체화면, 일반 창 복귀 순으로 네 가지 상태를 확인했다. 전체화면에서도 SQL 초안과 가로 폭을 검사했다.
 - npm test 127건과 npm run build가 통과했다. 8개 Chapter, 97문항, 구문법·신문법 채점 및 해설 전환과 기존 배포 경로를 기존 테스트로 검증했다.
 - Q083에서 사이드바 열림, 닫힘, 실습 확장, 편집기 하단 단축키 문구를 각각 캡처했다.
+
+## 7차 문제은행 및 채점 검증
+
+- 6차 병합본 d66fe57과 8개 Chapter, 화면 Q001–Q097, 내부 Q009–Q105, 문항 유형, 기초 27·중급 40·심화 30을 비교했다. 표 구조와 샘플·추가 데이터는 같은 값으로 비교했다. Q017은 SBOOK 첫 행을 표시용 비교행으로 다시 사용하고 기준 외 샘플을 등록 판단에 사용하지 않는다.
+- 선택지 문구와 저장값을 분리했다. Q088을 비롯해 의미가 같은 보기 개정은 기존 답안과 진도를 유지한다. 평가 목표와 답안이 달라진 화면 Q004(내부 Q012)만 답안 버전을 적용한다. 이전 초안·시도·완료·정답 열람은 previous에 남고 7차 문항에는 새 답안을 받는다.
+- 97문항에서 정답, 대표 오답, 빈 답안 및 등록된 대체 정답을 검사했다. 선택형에서 저장값·표시 문구·선택지별 이유를 대조하고 각 보기를 제출했다. 다중 선택의 누락과 추가, 복합 키 일부 누락, FK 누락과 잘못된 매핑, DDIC Check Field의 관계 포함 여부를 검증했다.
+- Chapter 05의 직접 카디널리티 14문항은 FK Table과 Check Table을 문항별로 명시한다. 앱에서 다루는 8가지 표기를 모두 제출해 각 문항의 정오 판정을 확인했다. 승인 주문의 초안 제외와 변형 카드·사원 모델은 참조 샘플과 적용 범위를 나눴다.
+- Q094에서는 사원별 최대 한 장과 클라이언트별 카드 번호 유일성을 독립적으로 검사한다. 두 PK 설계에서 같은 제약을 중복한 UNIQUE와 이미 보장되는 상위 조합을 허용한다. 같은 열을 두 번 지정하는 제약과 클라이언트를 제외해 요구보다 엄격해진 제약을 거부한다.
+- SQL 작성형 11문항에서 22개 Classic·Modern 정답을 교육용 엔진으로 실행했다. 기본 데이터와 추가 데이터, 열 순서·중복 수·행 값, 각 문제의 JOIN 방향과 ON 조건을 검사했다. 기존 SQL 코드·결과 선언 및 기준 행, Ctrl + Enter와 해설 전환을 테스트했다.
+- 문제별 이전 상태, 개선 사항과 결과는 [QUESTION_REVIEW_REPORT.md](QUESTION_REVIEW_REPORT.md)에 기록했다.
+
+### 7차 SAP 기술 검증 범위
+
+| 항목 | 확인한 근거와 범위 |
+|---|---|
+| ABAP SQL의 NULL·초기값·클라이언트 | SAP 공식 SQL 샘플에서 NULL 지시자, 클라이언트 의존 데이터 소스의 현재 클라이언트 기본 적용을 확인했다. 웹 실행기에서 클라이언트 100 필터 및 SQL NULL을 비교했다. |
+| Classic·Modern과 JOIN | SAP 공식 릴리스 자료의 7.40 SP05 쉼표·호스트 변수·RIGHT JOIN, SP08의 끝 위치 INTO 및 @DATA 설명을 확인했다. 공개 ABAP 키워드 문서 7.54 미러에서 JOIN 및 INTO 항목도 대조했다. FULL OUTER 결과 예측은 일반 SQL 개념으로 출제한다. |
+| DDIC 객체와 관계 | SAP 공식 Dictionary 샘플에서 도메인의 타입 속성과 Data Element의 참조, DB Table과 Structure, 외래 키 정의 자료 링크를 확인했다. Value Table, Check Table, Text Table과 입력 검사의 세부 적용은 교육용 설명과 앱의 시뮬레이션 범위로 표시한다. |
+| 클래식 DDIC 카디널리티와 Flight Model | 앱의 왼쪽은 FK 행 한 건당 Check Table 행 수, 오른쪽은 역방향이라는 수업 규칙과 예시를 교차 확인했다. SE11 카디널리티 원문, Check Field·Value Table·Text Table의 릴리스별 실제 동작과 표준 Flight Model의 전체 키·필드는 SAP 시스템이나 SAP Help 원문으로 검증하지 못했다. Flight Model 이름을 사용하는 자료는 실습용 투영과 가상 샘플로 화면에 표시한다. |
+
+SAP Help의 클래식 카디널리티, DDIC FK 및 Flight Model 원문과 SAP Learning 접근은 CONNECT 403으로 차단됐다. 공식 GitHub 저장소의 샘플 자료와 릴리스 항목은 열람했다. 실제 SAP에서의 구문 컴파일, NULL 대상 전달, 입력 검사·활성화 및 DB 쓰기는 이 검증의 밖이다. [SAP ABAP SQL](https://github.com/SAP-samples/abap-cheat-sheets/blob/5e3abfa2cbe586bdadcabc42d36d2fb7bc8cc50f/03_ABAP_SQL.md) · [SAP Dictionary](https://github.com/SAP-samples/abap-cheat-sheets/blob/5e3abfa2cbe586bdadcabc42d36d2fb7bc8cc50f/26_ABAP_Dictionary.md) · [SAP 릴리스 자료](https://github.com/SAP-samples/abap-cheat-sheets/blob/5e3abfa2cbe586bdadcabc42d36d2fb7bc8cc50f/33_ABAP_Release_News.md) · [7.54 JOIN 문서 미러](https://eduardocopat.github.io/abap-docs/7.54/abapselect_join/)
+
+### 7차 자동 및 브라우저 검증
+
+- npm test 133건과 npm run build를 통과했다.
+- Chromium 브라우저에서 GitHub Pages 하위 경로를 사용해 총 132건을 통과했다. 데스크톱 네 크기, 태블릿, 모바일에서 각 22건을 실행했다. Q088의 기존 초안이 새 문장형 선택지에 표시·채점되고, Q017의 기준 예약 다섯 값이 후보와 같은 열 순서로 표시되는지 확인했다.

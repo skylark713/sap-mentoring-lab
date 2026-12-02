@@ -142,7 +142,7 @@ test('단계형 JOIN 문제는 기존 진행 상태를 복원하고 SQL 및 집�
  await expect(editor).toHaveValue('')
  await expect(page.getByText('직접 해결',{exact:true})).toBeVisible()
  await page.getByText('풀이 단계',{exact:true}).click()
- await expect(page.getByText(/두 부모에 도달할 조건/)).toBeVisible()
+ await expect(page.getByText(/두 부모 테이블에 연결되는 조건/)).toBeVisible()
  await editor.fill(bank.find(q=>q.id==='Q086')!.solution as string)
  await submit(page)
  await go(page,'Q092')
@@ -198,7 +198,8 @@ test('참고 표를 함께 표시하고 설계 정답은 숨긴다',async({page}
  await expect(reference.getByText('복합 PK',{exact:true}).first()).toBeVisible()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width+1)
  await go(page,'Q017')
- for(const choice of bank.find(q=>q.id==='Q017')!.solution as string[]) await page.getByRole('checkbox',{name:choice,exact:true}).check()
+ const candidates=bank.find(q=>q.id==='Q017')!
+ for(const choice of candidates.solution as string[]) await page.getByRole('checkbox',{name:candidates.optionLabels![choice],exact:true}).check()
  await submit(page)
  await go(page,'Q065')
  await page.getByRole('button',{name:'1:N',exact:true}).click()
@@ -266,7 +267,7 @@ test('이전 저장 번호를 복원하고 삭제된 완료 기록을 진도와 
  await page.addInitScript(()=>{
   const solved={attempts:2,wrong:0,hints:0,revealed:false,solved:true,assisted:false}
   localStorage.setItem('sap-mentoring-lab-v1',JSON.stringify({last:'Q008',entries:{
-   Q007:solved,Q008:solved,Q010:solved,Q012:{attempts:0,completed:true},
+   Q007:solved,Q008:solved,Q010:solved,Q013:{attempts:0,completed:true},
   }}))
  })
  await page.goto('./')
@@ -363,7 +364,7 @@ test('객관식과 다중 선택은 해설에서 초기화하고 이동·새로�
  await expectCleared(page)
  await expect(page.getByText('직접 해결',{exact:true})).toBeVisible()
  await go(page,multiple.id)
- for(const option of multiple.solution as string[]) await page.getByRole('checkbox',{name:option,exact:true}).check()
+ for(const option of multiple.solution as string[]) await page.getByRole('checkbox',{name:multiple.optionLabels?.[option]??option,exact:true}).check()
  await revealTwoHints(page)
  await submit(page)
  await review.click()
@@ -751,4 +752,33 @@ test('레이아웃 전환은 객관식·다중 선택·ERD·DDIC 답안과 채�
  const records=JSON.parse((await stored())!).entries
  expect(records.Q071).toMatchObject({solved:true,attempts:1})
  expect(records.Q072).toMatchObject({solved:true,revealed:true,hints:1})
+})
+
+test('Q088 완성 문장으로 기존 답안을 복원하고 Q017 기준 예약을 열 단위로 비교한다',async({page})=>{
+ await page.addInitScript(()=>{
+  localStorage.setItem('sap-mentoring-lab-v1',JSON.stringify({last:'Q096',entries:{
+   Q096:{draft:['거래처는 독립 원본','날짜는 주문 헤더','수량은 주문 품목','자재는 재사용 원본'],
+    attempts:1,wrong:0,hints:0,revealed:false,solved:true,assisted:false},
+  }}))
+ })
+ await page.goto('./')
+ await expect(page.locator('.question-intro .qid')).toHaveText('Q088')
+ const practice=page.getByRole('region',{name:'실습 영역'})
+ await expect(practice.getByRole('checkbox',{checked:true})).toHaveCount(4)
+ await expect(practice.getByRole('checkbox',{name:'주문 날짜를 주문 헤더 테이블에 저장한다.'})).toBeChecked()
+ await expect(practice.getByRole('checkbox',{name:'주문 날짜를 주문 품목 테이블에 저장한다.'})).not.toBeChecked()
+ await submit(page)
+ await page.getByRole('button',{name:'정답 및 해설 보기'}).click()
+ const review=page.getByRole('dialog',{name:'정답 및 해설'})
+ await expect(review.getByRole('region',{name:'정답'}).getByRole('listitem')).toHaveCount(4)
+ await expect(review.getByText('M01은 O01과 O02에 쓰인다.',{exact:false})).toBeVisible()
+ await review.getByRole('button',{name:'닫기'}).click()
+ await go(page,'Q025')
+ const table=practice.getByRole('table')
+ await expect(table.getByRole('columnheader')).toHaveText(['선택','MANDT','CARRID','CONNID','FLDATE','BOOKID'])
+ const reference=table.getByRole('row',{name:/비교 기준/})
+ await expect(reference.getByRole('cell')).toHaveText(['100','KA','0010','20261101','00000001'])
+ await expect(reference.getByRole('checkbox')).toHaveCount(0)
+ for(const label of ['선택지 B','선택지 C']) await table.getByRole('checkbox',{name:label}).check()
+ await submit(page)
 })
