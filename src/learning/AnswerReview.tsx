@@ -10,11 +10,6 @@ import { DesignDiagram } from '../DesignDiagram'
 import { SqlAnswer } from './SqlAnswer'
 
 const limits:Record<string,string>={'1':'정확히 1개',C:'0 또는 1개',N:'1개 이상',CN:'0개 이상'}
-const cardinalityRoles:Record<string,[string,string]>={
- Q056:['발급 카드','발급 완료 사원'],Q057:['발급 카드','사원'],Q058:['품목','승인 주문'],Q059:['품목','초안 포함 주문'],
- Q060:['재고 카드','심사 완료 사원'],Q061:['재고 카드','사원'],Q062:['사원','팀장 역할'],Q063:['부하 역할','상사 역할'],
- Q064:['예약','항공편'],Q065:['사원','부서'],Q066:['번역','부서'],Q067:['품목','확정 주문'],Q068:['자재','공급업체'],Q069:['번역','공개 자재'],
-}
 function Relationship({value,child='FK 테이블',parent='체크 테이블'}:{value:string;child?:string;parent?:string}){
  const [left,right]=value.split(':')
  return <figure className="relationship-diagram">
@@ -23,27 +18,34 @@ function Relationship({value,child='FK 테이블',parent='체크 테이블'}:{va
  </figure>
 }
 function RelationView({r}:{r:Relation}){
- return <><Relationship child={r.child} parent={r.parent} value={r.cardinality}/><p>{Object.entries(r.mapping).map(([a,b])=>a+' → '+b).join(' · ')}{r.checkField&&' · Check Field '+r.checkField}</p></>
+ return <><Relationship child={r.child} parent={r.parent} value={r.cardinality}/>
+  <DataGrid columns={[r.child+' · FK 필드',r.parent+' · 참조 필드']} rows={Object.entries(r.mapping)}/>
+  {r.checkField&&<p><b>Check Field</b> {r.child}.{r.checkField}</p>}</>
 }
 function Solution({q}:{q:Question}){
  const answer=q.solution
  if(q.optionTable){
   const selected=Array.isArray(answer)?answer as string[]:[String(answer)]
-  return <DataGrid columns={['선택',...q.optionTable.columns]} rows={selected.map(option=>[optionLabel(q,option),...q.optionTable!.rows[option]])}/>
+  const {comparison,columns,rows}=q.optionTable
+  return <DataGrid columns={['선택',...columns]} rows={[
+   ...comparison?[[comparison.label,...comparison.values]]:[],
+   ...selected.map(option=>[optionLabel(q,option),...rows[option]]),
+  ]}/>
  }
  switch(q.kind){
+  case 'choice':return <p>{optionLabel(q,answer as string)}</p>
+  case 'multi':return <ul>{(answer as string[]).map(option=><li key={option}>{optionLabel(q,option)}</li>)}</ul>
   case 'rows':{
    const fields=tables[q.focus!].fields.map(f=>f.name)
    return <DataGrid columns={fields} rows={(answer as Row[]).map(r=>fields.map(f=>r[f]))}/>
   }
-  case 'cardinality':return <Relationship value={answer as string} child={cardinalityRoles[q.id]?.[0]} parent={cardinalityRoles[q.id]?.[1]}/>
+  case 'cardinality':return <Relationship value={answer as string} {...q.cardinalityScope}/>
   case 'fk':return <RelationView r={answer as Relation}/>
   case 'erd':{
    const design=answer as Design
    return <>{[design,...q.alternatives as Design[]??[]].map((example,index)=><section key={index}>
     {index>0&&<h3>동등 설계 {index}</h3>}
     <DesignDiagram design={example}/>
-    {example.relations.map((r,i)=><RelationView key={i} r={r}/>)}
    </section>)}</>
   }
   case 'ddic':{

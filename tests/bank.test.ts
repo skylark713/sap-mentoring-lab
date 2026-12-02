@@ -270,13 +270,13 @@ test('단계형 SQL로 전환한 문제의 이전 시도·완료와 새 SQL 초�
 test('기존 저장 ID는 새 표시 번호로 해석하지 않으며 삭제된 문제는 진도에서 제외한다',()=>{
  const direct={...emptyEntry,attempts:2,solved:true}
  const progress=restore({getItem:()=>JSON.stringify({last:'Q008',entries:{
-  Q008:direct,Q009:{...emptyEntry,draft:'초안'},Q010:direct,Q012:{...emptyEntry,completed:true},
+  Q008:direct,Q009:{...emptyEntry,draft:'초안'},Q010:direct,Q013:{...emptyEntry,completed:true},
  }})})
  assert.equal(progress.last,'Q009')
  assert.equal(progress.entries.Q009.draft,'초안')
  assert.equal(learningStatus(progress.entries.Q009),'풀이 중')
  assert.equal(learningStatus(progress.entries.Q010),'직접 해결')
- assert.equal(learningStatus(progress.entries.Q012),'이전 완료 기록')
+ assert.equal(learningStatus(progress.entries.Q013),'이전 완료 기록')
  assert.equal(bank.filter(q=>completed(progress.entries[q.id])).length,2)
 })
 test('학습 상태는 미시도·풀이 중·오답·직접 해결·열람 후 해결을 구분한다',()=>{
@@ -466,5 +466,86 @@ test('선택형으로 개편된 DDIC의 기존 완료·시도는 유지하고 �
   assert.equal(converted.revealed,true)
   assert.equal(learningStatus(converted),'직접 해결')
   assert.equal(read({...converted,draft:get(id).solution}).draft,get(id).solution)
+ }
+})
+
+test('전체 선택형의 표시 문구와 저장 키가 일치하며 각 보기를 채점한다',async()=>{
+ for(const q of bank.filter(q=>q.kind==='choice'||q.kind==='multi')){
+  const options=q.options!
+  const correct=new Set(q.kind==='multi'?q.solution as string[]:[q.solution as string])
+  assert.equal(new Set(options).size,options.length,q.displayId)
+  if(q.optionLabels){
+   assert.deepEqual(Object.keys(q.optionLabels),options,q.displayId)
+   const labels=Object.values(q.optionLabels)
+   assert.equal(new Set(labels).size,options.length,q.displayId)
+   assert.ok(labels.every(label=>label.trim().endsWith('.')),q.displayId)
+  }
+  for(const option of options){
+   const earned=await grade(q,q.kind==='choice'?option:[option])
+   assert.equal(earned.state,correct.has(option)?correct.size===1?'correct':'partial':'wrong',q.displayId+' '+option)
+  }
+  if(q.kind==='multi'){
+   const incorrect=options.find(option=>!correct.has(option))!
+   assert.equal((await grade(q,[...correct,incorrect])).state,'partial',q.displayId)
+  }
+ }
+})
+
+test('Q017의 기준 예약 행과 A·B·C는 동일한 순서로 제시되고 한 행만 비교한다',async()=>{
+ const q=get('Q025')
+ const {columns,rows,comparison}=q.optionTable!
+ const stored=tables.SBOOK.rows
+ const keyOf=(row:Row)=>columns.map(column=>row[column])
+ assert.deepEqual(columns,primary('SBOOK'))
+ assert.deepEqual(comparison?.values,keyOf(stored[0]))
+ assert.ok(stored.slice(1).some(row=>JSON.stringify(keyOf(row))===JSON.stringify(rows[(q.solution as string[])[0]])))
+ const differs=Object.keys(rows).filter(option=>JSON.stringify(rows[option])!==JSON.stringify(comparison?.values))
+ assert.deepEqual(differs,q.solution)
+ assert.equal((await grade(q,differs)).state,'correct')
+})
+
+test('Q088 문구 개정은 기존 답안과 완료를 보존하고 새 평가 Q004는 이전 응답을 보관한다',()=>{
+ const legacy={...emptyEntry,draft:'DB의 미정 성적은 IS NULL, ABAP 정수의 초기 상태는 0',solved:true,attempts:2,revealed:true}
+ const sales={...emptyEntry,draft:['거래처는 독립 원본','날짜는 주문 헤더','수량은 주문 품목','자재는 재사용 원본'],solved:true,attempts:1}
+ const read=(entries:object)=>restore({getItem:()=>JSON.stringify({last:'Q096',entries})}).entries
+ const restored=read({Q012:legacy,Q096:sales})
+ assert.deepEqual(restored.Q096,sales)
+ assert.deepEqual(Object.keys(get('Q096').optionLabels!),get('Q096').options)
+ assert.equal(completed(restored.Q012),false)
+ assert.deepEqual(restored.Q012.previous,legacy)
+ const answer={...restored.Q012,draft:get('Q012').solution}
+ assert.deepEqual(read({Q012:answer}).Q012,answer)
+})
+
+test('14개 카디널리티 문항은 두 역할을 지목하고 다른 모든 표기를 거부한다',async()=>{
+ const questions=bank.filter(q=>q.chapter===5&&q.kind==='cardinality')
+ assert.equal(questions.length,14)
+ assert.deepEqual(new Set(questions.map(q=>q.solution)),new Set(cards))
+ for(const q of questions){
+  assert.ok(q.task.includes(q.cardinalityScope!.child)&&q.task.includes(q.cardinalityScope!.parent),q.displayId)
+  for(const choice of cards) assert.equal((await grade(q,choice)).state,choice===q.solution?'correct':'wrong',q.displayId)
+ }
+})
+
+test('Q069 DDIC 검사는 Check Field가 실제 매핑에 포함됐는지 확인한다',()=>{
+ const answer=get('Q077').solution as Ddic
+ assert.equal(checkDdic(answer),undefined)
+ assert.match(checkDdic({...answer,settings:{...answer.settings,CheckField:'EMP_ID'}})??'',/Check Field EMP_ID/)
+ assert.match(checkDdic({...answer,foreign:undefined})??'',/Check Field DEPT_ID/)
+})
+
+test('Q094 카드 설계에서 같은 제약의 중복 표기는 인정하고 중복 열과 더 강한 제약은 거부한다',async()=>{
+ const q=get('Q102')
+ for(const solution of [q.solution,...q.alternatives!] as Design[]){
+  const a=structuredClone(solution)
+  const card=a.entities.find(entity=>entity.name==='ZEMP_CARD')!
+  const [constraint]=card.unique!
+  card.unique!.push([...constraint].reverse(),['EMP_ID','CARD_NO','MANDT'])
+  assert.equal((await grade(q,a)).state,'correct')
+  card.unique!.push(['CARD_NO','CARD_NO'])
+  assert.match((await grade(q,a)).message,/중복 없이/)
+  card.unique!.pop()
+  card.unique!.push(['CARD_NO'])
+  assert.notEqual((await grade(q,a)).state,'correct')
  }
 })
