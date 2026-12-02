@@ -10,7 +10,9 @@ export default defineConfig({
  projects:[
   {name:'desktop-1366',use:{...devices['Desktop Chrome'],viewport:{width:1366,height:768}}},
   {name:'desktop-1440',use:{...devices['Desktop Chrome'],viewport:{width:1440,height:900}}},
+  {name:'desktop-1680',use:{...devices['Desktop Chrome'],viewport:{width:1680,height:900}}},
   {name:'desktop-1920',use:{...devices['Desktop Chrome'],viewport:{width:1920,height:1080}}},
+  {name:'tablet',use:{...devices['iPad Mini'],browserName:'chromium'}},
   {name:'mobile',use:{...devices['Pixel 7']}},
  ],
  webServer:{
