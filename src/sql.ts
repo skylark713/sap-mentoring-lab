@@ -10,6 +10,19 @@ const unsupported = /^(?:UNION|INTERSECT|EXCEPT|WITH|WINDOW|OVER|HAVING|LIMIT|OF
 const word = /^[A-Z_][A-Z0-9_]*$/i
 const target = /^INTO\s+TABLE\s+(?:@DATA\s*\(\s*[A-Z_][A-Z0-9_]*\s*\)|@?[A-Z_][A-Z0-9_]*)$/i
 
+const sqlKeywords=/^(?:SELECT|FROM|AS|INNER|LEFT|RIGHT|OUTER|JOIN|ON|WHERE|IS|NULL|NOT|AND|OR|INTO|TABLE|ORDER|GROUP|BY|DISTINCT|ASC|DESC|ASCENDING|DESCENDING|COUNT|SUM|AVG|MIN|MAX|@DATA)$/i
+type SqlToken={text:string;style?:'keyword'|'literal'|'number'|'comment'}
+export function sqlLine(line:string):SqlToken[]{
+ if(line.startsWith('*')) return [{text:line,style:'comment'}]
+ return line.split(/('(?:''|[^'])*'|"[^\n]*|@?[A-Za-z_][A-Za-z0-9_]*|[0-9]+(?:\.[0-9]+)?)/g).map(text=>{
+  if(text.startsWith('"')) return {text,style:'comment'}
+  if(text.startsWith("'")) return {text,style:'literal'}
+  if(sqlKeywords.test(text)) return {text,style:'keyword'}
+  if(/^\d+(?:\.\d+)?$/.test(text)) return {text,style:'number'}
+  return {text}
+ })
+}
+
 function projection(tokens:string[]):string {
  const expressions:string[]=[]
  for(let i=0;i<tokens.length;){
@@ -41,7 +54,7 @@ function projection(tokens:string[]):string {
 
 export function translate(input:string):string {
  if(input.length>4000) throw new SqlInputError('실습 쿼리는 4,000자까지 지원합니다.')
- const trimmed=input.trim()
+ const trimmed=input.split(/\r?\n/).map(line=>sqlLine(line).filter(token=>token.style!=='comment').map(token=>token.text).join('')).join('\n').trim()
  if(!trimmed.endsWith('.')) throw new SqlInputError('ABAP 문장은 마침표(.)로 끝나야 합니다.')
  let tokens:string[]=trimmed.slice(0,-1).match(tokenPattern)??[]
  if(tokens[0]?.toUpperCase()!=='SELECT') throw new SqlInputError('이 실습은 SELECT 문 한 개만 실행합니다.')

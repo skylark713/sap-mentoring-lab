@@ -4,8 +4,9 @@ import { tables,type Row } from './models'
 import { cards,type Answer,type Ddic,type DdicField,type Design,type Entity,type Question,type Relation } from './bank/schema'
 import { settings } from './bank/ch07'
 import { checkDdic } from './grade'
-import { type Grid,type GridDifference } from './sql'
+import { sqlLine,type Grid,type GridDifference } from './sql'
 import { Modal } from './Modal'
+import { DesignDiagram } from './DesignDiagram'
 
 export function DataGrid({columns,rows,headers,marks,stick=false}:{columns:string[];rows:unknown[][];headers?:ReactNode[];marks?:number[][];stick?:boolean}){
  return <div className={stick?'table-scroll data-scroll':'table-scroll'} tabIndex={stick?0:undefined}><table><thead><tr>{columns.map((c,i)=><th scope="col" key={i}>{c}{headers?.[i]}</th>)}</tr></thead><tbody>
@@ -44,7 +45,7 @@ function ReferenceTable({name,related,showConstraints}:{name:string;related:stri
    headers={t.fields.map(f=><span className="field-meta">
     <span>{f.label}</span>
     {showConstraints&&f.key&&<b className="field-badge" title={keyCount>1?'복합 키에 포함된 필드':'기본 키'}>{keyCount>1?'복합 PK':'PK'}</b>}
-    {refs.some(ref=>Object.hasOwn(ref.mapping,f.name))&&<b className="field-badge fk-badge" title="외래 키">FK</b>}
+    {showConstraints&&t.refs.some(ref=>Object.hasOwn(ref.mapping,f.name))&&<b className="field-badge fk-badge" title="외래 키">FK</b>}
     {types&&<small>{f.type} · {f.length}</small>}
    </span>)}/>
   <button className="text-button field-details" aria-expanded={types} onClick={()=>setTypes(v=>!v)}>{types?'자료형·길이 숨기기':'자료형·길이 보기'}</button>
@@ -53,27 +54,52 @@ function ReferenceTable({name,related,showConstraints}:{name:string;related:stri
   </details>}
  </>
 }
-export function ReferencePane({q,expected,comparison}:{q:Question;expected?:Grid;comparison?:Grid}){
+export const optionLabel=(q:Question,option:string)=>q.optionTable?'선택지 '+String.fromCharCode(65+(q.options??[]).indexOf(option)):option
+export function ReferencePane({q,expected,comparison,revealResult=false}:{q:Question;expected?:Grid;comparison?:Grid;revealResult?:boolean}){
  const [zoom,setZoom]=useState<string>()
- // Schema constraints are given evidence in row editing and SQL. In design or concept questions
- // the same metadata may be the answer, so only field meanings, attributes and sample rows are shown.
  const showConstraints=q.kind==='sql'||q.kind==='rows'
+ const visible=q.primaryTables??q.tables
+ const extra=q.tables.filter(name=>!visible.includes(name))
+ const showResult=!q.predictResult||revealResult
+ const dataCard=(name:string)=><article className="data-card" key={name} aria-label={name+' 참고 테이블'}>
+  <header><h3><code>{name}</code><span>{tables[name].label} · {tables[name].rows.length}행</span></h3>
+   <button className="icon-btn" aria-label={name+' 테이블 확대'} onClick={()=>setZoom(name)}><Maximize2 size={15}/></button></header>
+  <ReferenceTable name={name} related={q.kind==='sql'?[]:q.tables} showConstraints={showConstraints}/>
+ </article>
+ const references=q.tables.flatMap(child=>tables[child].refs.filter(ref=>q.tables.includes(ref.parent)).map(ref=>({child,...ref})))
  return <div className="reference-data">
+  {q.givenDesign&&<section className="data-card" aria-label="주어진 ERD"><h3>주어진 ERD</h3><DesignDiagram design={q.givenDesign}/></section>}
+  {visible.map(dataCard)}
+  {extra.length>0&&<details className="extra-tables"><summary>추가 참고 테이블 · {extra.length}개</summary>{extra.map(dataCard)}</details>}
+  {q.kind==='sql'&&references.length>0&&<details className="data-card reference-rules"><summary>주어진 참조 관계</summary>
+   {references.map(ref=><div className="rel-chip" key={ref.child+'-'+ref.parent}><GitBranch size={15}/><div>
+    <strong>{ref.child} → {ref.parent}</strong><small>{Object.entries(ref.mapping).map(([a,b])=>a+' → '+b).join(' · ')}{ref.optional?' · 선택':''}</small>
+   </div></div>)}
+  </details>}
   {q.kind==='sql'&&<section className="data-card expected-data" aria-label="기대 결과">
-   {q.steps?<details open><summary>기대 결과{expected&&' · '+expected.values.length+'행'}</summary>{expected&&<SqlGrid grid={expected}/>}</details>:
-    <><h3>기대 결과{expected&&' · '+expected.values.length+'행'}</h3>{expected&&<SqlGrid grid={expected}/>}</>}
+   <h3>기대 결과{showResult&&expected?' · '+expected.values.length+'행':''}</h3>
+   {showResult?expected&&<SqlGrid grid={expected}/>:<p className="data-scope">먼저 결과를 예측하세요. 코드를 실행해 채점하면 기대 결과와 비교할 수 있습니다.</p>}
    {q.tables.some(name=>tables[name].fields.some(field=>field.name==='MANDT'))&&<p className="data-scope">실행 범위는 클라이언트 100입니다.</p>}
-   {comparison&&<details><summary>{q.comparison?.label??'비교용 INNER JOIN 결과'}</summary><SqlGrid grid={comparison}/></details>}
+   {showResult&&comparison&&<details><summary>{q.comparison?.label??'비교용 INNER JOIN 결과'}</summary><SqlGrid grid={comparison}/></details>}
   </section>}
-  {q.tables.map(name=><article className="data-card" key={name} aria-label={name+' 참고 테이블'}>
-   <header><h3><code>{name}</code><span>{tables[name].label} · {tables[name].rows.length}행</span></h3>
-    <button className="icon-btn" aria-label={name+' 테이블 확대'} onClick={()=>setZoom(name)}><Maximize2 size={15}/></button></header>
-   <ReferenceTable name={name} related={q.tables} showConstraints={showConstraints}/>
-  </article>)}
   {zoom&&<Modal label={zoom+' · '+tables[zoom].label} wide close={()=>setZoom(undefined)}><div className="modal-content zoom-table">
    <ReferenceTable name={zoom} related={q.tables} showConstraints={showConstraints}/>
   </div></Modal>}
  </div>
+}
+function TableChoices({q,value,change}:{q:Question;value:Answer;change:(value:Answer)=>void}){
+ const sample=q.optionTable!
+ const multiple=q.kind==='multi'
+ return <div className="table-scroll"><table className="option-table"><thead><tr><th scope="col">선택</th>{sample.columns.map(column=><th scope="col" key={column}>{column}</th>)}</tr></thead>
+  <tbody>{q.options?.map(option=>{
+   const checked=multiple?(value as string[]).includes(option):value===option
+   return <tr key={option} className={checked?'selected':undefined}>
+    <th scope="row"><label><input type={multiple?'checkbox':'radio'} name={q.id} aria-label={optionLabel(q,option)} checked={checked}
+     onChange={()=>change(multiple?toggle(value as string[],option):option)}/>{optionLabel(q,option).slice(-1)}</label></th>
+    {sample.rows[option].map((cell,i)=><td key={i}>{cell}</td>)}
+   </tr>
+  })}</tbody>
+ </table></div>
 }
 function RowsEditor({name,rows,change}:{name:string;rows:Row[];change:(value:Row[])=>void}){
  const fields=tables[name].fields
@@ -167,7 +193,7 @@ function ErdEditor({q,value,change}:{q:Question;value:Design;change:(d:Design)=>
   change({...value,entities:items})
  }
  return <>
-  <p className="editor-help">테이블 카드를 만들고 필드와 키를 지정하세요. 관계선은 FK 카드에서 체크 카드 방향입니다.</p>
+  <p className="editor-help">필요한 테이블과 기본 키를 정하세요. 외래 키를 저장하는 테이블에서 원본 테이블로 연결합니다.</p>
   <div className="controls align-end">
    <Select label="추가할 테이블" value={name} options={q.tables.filter(t=>!value.entities.some(e=>e.name===t))} onChange={setName}/>
    <button className="button small" disabled={!name} onClick={()=>{change({...value,entities:[...value.entities,{name,keys:[],fields:[]}]});setName('')}}><Plus size={15}/> 테이블 생성</button>
@@ -183,20 +209,20 @@ function ErdEditor({q,value,change}:{q:Question;value:Design;change:(d:Design)=>
      <button className="icon-btn" aria-label={entity.name+' 아래로 이동'} disabled={index===value.entities.length-1} onClick={()=>move(index,1)}><ArrowDown size={14}/></button>
      <button className="icon-btn" aria-label={entity.name+' 삭제'} onClick={()=>remove(entity.name)}><Trash2 size={14}/></button>
     </span></header>
-    <button className="text-button" onClick={()=>update({...entity,fields:tables[entity.name].fields.map(f=>f.name)})}>문서 필드 모두 추가</button>
+    <button className="text-button" onClick={()=>update({...entity,fields:tables[entity.name].fields.map(f=>f.name)})}>필드 모두 포함</button>
     {tables[entity.name].fields.map(f=><div className="field-choice" key={f.name}>
      <label><input type="checkbox" checked={entity.fields.includes(f.name)} onChange={()=>update({...entity,fields:toggle(entity.fields,f.name),keys:entity.keys.filter(k=>k!==f.name),unique:entity.unique?.filter(group=>!group.includes(f.name))})}/>{f.name}</label>
      <label><input type="checkbox" aria-label={entity.name+' '+f.name+' PK'} disabled={!entity.fields.includes(f.name)} checked={entity.keys.includes(f.name)} onChange={()=>update({...entity,keys:toggle(entity.keys,f.name)})}/> PK</label>
     </div>)}
     {q.alternatives&&<UniquePicker entity={entity} update={update}/>}
    </article>)}
-   {!value.entities.length&&<span className="muted">위에서 첫 번째 테이블 카드를 추가하세요.</span>}
+   {!value.entities.length&&<span className="muted">위에서 첫 번째 테이블을 추가하세요.</span>}
   </div>
   {value.relations.map((r,i)=><section className="relation-block" key={i}>
    <div className="rel-title"><GitBranch size={15}/><strong>{r.child||'FK 테이블'} <span className="path-arrow">⟶</span> {r.parent||'체크 테이블'}</strong><button className="icon-btn" aria-label={`관계 ${i+1} 삭제`} onClick={()=>change({...value,relations:value.relations.filter((_,j)=>i!==j)})}><Trash2 size={15}/></button></div>
    <RelationEditor value={r} names={value.entities.map(e=>e.name)} fieldsFor={name=>value.entities.find(e=>e.name===name)?.fields??[]} showChild change={r=>change({...value,relations:value.relations.map((old,j)=>i===j?r:old)})}/>
   </section>)}
-  <button className="button small" disabled={!value.entities.length} onClick={()=>change({...value,relations:[...value.relations,emptyRel()]})}><Plus size={15}/> 관계선 추가</button>
+  <button className="button small" disabled={!value.entities.length} onClick={()=>change({...value,relations:[...value.relations,emptyRel()]})}><Plus size={15}/> 외래 키 연결 추가</button>
  </>
 }
 function UniquePicker({entity,update}:{entity:Entity;update:(e:Entity)=>void}){
@@ -243,15 +269,17 @@ function DdicEditor({q,value,change}:{q:Question;value:Ddic;change:(v:Ddic)=>voi
   {status&&<p role="status" className="editor-help">{status}</p>}
  </>
 }
-const keywords=/^(?:SELECT|FROM|AS|INNER|LEFT|RIGHT|OUTER|JOIN|ON|WHERE|IS|NULL|NOT|AND|OR|INTO|TABLE|ORDER|GROUP|BY|DISTINCT|ASC|DESC|ASCENDING|DESCENDING|COUNT|SUM|AVG|MIN|MAX|@DATA)$/i
 function CodeEditor({value,change,submit}:{value:string;change:(s:string)=>void;submit:()=>void}){
  const input=useRef<HTMLTextAreaElement>(null)
  const highlight=useRef<HTMLPreElement>(null)
  const numbers=useRef<HTMLDivElement>(null)
  const [copied,setCopied]=useState('')
+ const [line,setLine]=useState(0)
+ const lines=value.split('\n')
+ function updateLine(node:HTMLTextAreaElement){setLine(node.value.slice(0,node.selectionStart).split('\n').length-1)}
  function insert(text:string,start:number,end:number){
   change(value.slice(0,start)+text+value.slice(end))
-  requestAnimationFrame(()=>input.current?.setSelectionRange(start+text.length,start+text.length))
+  requestAnimationFrame(()=>{if(input.current){input.current.setSelectionRange(start+text.length,start+text.length);updateLine(input.current)}})
  }
  function keys(e:KeyboardEvent<HTMLTextAreaElement>){
   if(e.nativeEvent.isComposing) return
@@ -264,13 +292,15 @@ function CodeEditor({value,change,submit}:{value:string;change:(s:string)=>void;
   <div className="code-shell">
    <div className="code-toolbar"><strong>ABAP SQL</strong><span className="inline-actions">
     <button className="icon-btn" aria-label="SQL 코드 복사" onClick={async()=>{try{await navigator.clipboard.writeText(value);setCopied('복사됨')}catch{setCopied('이 브라우저에서 클립보드를 사용할 수 없습니다.')}}}><Copy size={15}/></button>
-    <button className="icon-btn" aria-label="SQL 코드 초기화" onClick={()=>{change('');setCopied('')}}><RotateCcw size={15}/></button>
+    <button className="icon-btn" aria-label="SQL 코드 초기화" onClick={()=>{change('');setLine(0);setCopied('')}}><RotateCcw size={15}/></button>
    </span></div>
    <div className="code-body">
-    <div className="line-nums" ref={numbers} aria-hidden="true">{value.split('\n').map((_,i)=><div key={i}>{i+1}</div>)}</div>
+    <div className="line-nums" ref={numbers} aria-hidden="true">{lines.map((_,i)=><div className={i===line?'current-line':undefined} key={i}>{i+1}</div>)}</div>
     <div className="code-area">
-     <pre aria-hidden="true" ref={highlight}>{value.split(/('(?:''|[^'])*'|@?[A-Za-z_][A-Za-z0-9_]*)/g).map((part,i)=><span className={keywords.test(part)?'keyword':part.startsWith("'")?'literal':undefined} key={i}>{part}</span>)}{'\n'}</pre>
-     <textarea ref={input} aria-label="ABAP SQL 코드" placeholder="SELECT ..." spellCheck={false} wrap="off" value={value} onKeyDown={keys} onChange={e=>change(e.target.value)} onScroll={e=>{if(highlight.current){highlight.current.scrollTop=e.currentTarget.scrollTop;highlight.current.scrollLeft=e.currentTarget.scrollLeft}if(numbers.current)numbers.current.scrollTop=e.currentTarget.scrollTop}}/>
+     <pre aria-hidden="true" ref={highlight}>{lines.map((text,i)=><span className={'code-line'+(i===line?' current-line':'')} key={i}>
+      {sqlLine(text).map((token,j)=><span className={token.style} key={j}>{token.text}</span>)}{'\u200b'}
+     </span>)}</pre>
+     <textarea ref={input} aria-label="ABAP SQL 코드" placeholder="SELECT ..." spellCheck={false} wrap="off" value={value} onKeyDown={keys} onSelect={e=>updateLine(e.currentTarget)} onChange={e=>{change(e.target.value);updateLine(e.currentTarget)}} onScroll={e=>{if(highlight.current){highlight.current.scrollTop=e.currentTarget.scrollTop;highlight.current.scrollLeft=e.currentTarget.scrollLeft}if(numbers.current)numbers.current.scrollTop=e.currentTarget.scrollTop}}/>
     </div>
    </div>
   </div>
@@ -282,6 +312,7 @@ function CodeEditor({value,change,submit}:{value:string;change:(s:string)=>void;
  </>
 }
 export function Editor({q,value,change,submit}:{q:Question;value:Answer;change:(v:Answer)=>void;submit:()=>void}){
+ if(q.optionTable) return <TableChoices q={q} value={value} change={change}/>
  switch(q.kind){
   case 'rows':return <RowsEditor name={q.focus!} rows={value as Row[]} change={change}/>
   case 'cell':return <CellEditor q={q} value={value as string[]} change={change}/>

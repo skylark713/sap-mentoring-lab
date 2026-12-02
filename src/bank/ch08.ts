@@ -6,6 +6,7 @@ p(8,'sql',[86,'기초','ERD를 이용한 예약 조회 SQL','필요한 테이블
   'SELECT b~bookid, f~seatsmax, c~name FROM sbook AS b INNER JOIN sflight AS f ON b~carrid = f~carrid AND b~connid = f~connid AND b~fldate = f~fldate INNER JOIN scustom AS c ON b~customid = c~id INTO TABLE @DATA(result).',
   'SELECT b~bookid, f~seatsmax, c~name FROM sbook AS b INNER JOIN sflight AS f ON b~carrid = f~carrid AND b~connid = f~connid INNER JOIN scustom AS c ON b~customid = c~id INTO TABLE @DATA(result).',
   '예약과 같은 노선의 다른 날짜가 결과에 들어오는지 확인하세요.'),
+ primaryTables:['SBOOK'],
  steps:['필드 정의에서 출력 열마다 원본 카드를 찾고 한 행의 단위를 정합니다.','참조 관계에서 예약을 출발점으로 하여 두 부모에 도달할 조건을 적습니다.','SELECT 열 목록 → FROM 기준 테이블 → INNER JOIN과 ON → INTO TABLE 순으로 문장을 작성합니다. 채점 후 결과의 행 수를 현재 클라이언트 예약 건수와 비교합니다.'],
 }),
 p(8,'sql',[87,'기초','PK와 FK로 INNER JOIN','주문 헤더에 거래처명을 결합한다.',['ZORDER_H','ZCUSTOMER'],'거래처와 연결된 주문만 보고한다.','출력 열은 주문 번호, 거래처명 순서입니다. INNER JOIN으로 연결하세요.','공통 의미를 갖는 열끼리 비교합니다.','헤더가 저장한 거래처 번호가 거래처 원본에서 어느 필드에 해당하는지 찾아 ON에 사용하세요.','INNER JOIN은 조건이 충족되는 쌍만 출력한다. 이름은 고객 테이블에서 가져오고 헤더는 거래처 코드를 사용해 가리킨다.'],sql(
@@ -27,6 +28,7 @@ p(8,'sql',[92,'중급','LEFT JOIN의 결과 행 수와 실제 품목 수','LEFT 
   'SELECT h~order_id, COUNT( * ) AS joined_rows, COUNT( * ) AS actual_items FROM zorder_h AS h LEFT OUTER JOIN zorder_i AS i ON h~order_id = i~order_id GROUP BY h~order_id INTO TABLE @DATA(result).',
   '품목이 없는 헤더의 NULL 확장 행을 실제 품목으로 세었는지 확인하세요.'),
  steps:['샘플에서 각 주문의 품목 수를 표시합니다.','결합 결과에서 품목이 0인 주문을 어떤 행이 대신하는지 예측합니다.','두 집계를 작성합니다. 채점한 뒤 기대 결과 탭의 집계 전 행을 펼쳐 각 숫자의 근거를 확인합니다.'],
+ predictResult:true,
  comparison:{label:'집계 전 LEFT JOIN 행 보기',query:'SELECT h~order_id, i~item_no FROM zorder_h AS h LEFT OUTER JOIN zorder_i AS i ON h~order_id = i~order_id INTO TABLE @DATA(result).'},
 }),
 p(8,'sql',[93,'심화','예약·고객·노선의 3개 테이블 JOIN','이름이 다른 FK 두 곳을 따라가며 상세 레코드를 만든다.',['SBOOK','SCUSTOM','SPFLI'],'예약과 고객, 노선이 모두 존재하는 행의 출발 도시를 보고한다.','예약 번호, 고객명, 출발 도시 순서로 출력하세요.','예약은 CUSTOMID로 고객을, 항공사·노선 조합으로 노선을 참조합니다.','참조 관계 탭에서 고객 식별자 양쪽의 다른 이름과 노선의 복합 식별 범위를 확인하세요.','고객의 ID와 예약의 CUSTOMID는 필드 이름이 달라도 대응한다. 노선은 항공사 코드로 범위를 좁혀 번호가 같은 타 항공사 행을 제외한다.'],sql(

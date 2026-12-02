@@ -7,8 +7,9 @@ import { cards,chapters,levels,type Ddic,type Design,type Relation } from '../sr
 import { blank,checkDdic,checkRows,grade } from '../src/grade'
 import { models,primary,tables,type Row } from '../src/models'
 import { conceptFor } from '../src/learning/chapters'
+import { reasonsFor } from '../src/learning/optionReview'
 import { walkthroughs } from '../src/learning/walkthroughs'
-import { compareGrids,equalGrid,makeSqlEngine,translate } from '../src/sql'
+import { compareGrids,equalGrid,makeSqlEngine,sqlLine,translate } from '../src/sql'
 import { attempt,completed,emptyEntry,initial,learningStatus,persist,restore } from '../src/storage'
 
 const require=createRequire(import.meta.url)
@@ -70,10 +71,9 @@ for(const q of bank) test(q.displayId+' '+q.title,async()=>{
 })
 
 test('PK 중복과 참조 무결성 메시지',async()=>{
- const q=get('Q031')
- const rows=q.solution as Row[]
- assert.match((await grade(q,[...rows,rows[0]],execute)).message,/Primary Key가 중복/)
- assert.match((await grade(q,q.wrong,execute)).message,/Check Table ZDEPARTMENT/)
+ const rows=tables.ZEMPLOYEE.rows
+ assert.match(checkRows('ZEMPLOYEE',[...rows,rows[0]],{})??'',/Primary Key가 중복/)
+ assert.match(checkRows('ZEMPLOYEE',[...rows,{MANDT:'100',EMP_ID:'E99',EMP_NAME:'새 사원',DEPT_ID:'D99',MANAGER_ID:null}],{})??'',/Check Table ZDEPARTMENT/)
  assert.match((await grade(get('Q038'),get('Q038').wrong)).message,/Field Mapping/)
 })
 
@@ -87,9 +87,12 @@ test('부분 정답과 순서가 다른 동등 ERD',async()=>{
  assert.equal((await grade(q,design)).state,'correct')
 })
 test('DDIC 활성화 전에 부분 정답 처리 및 매핑 형식 검사',async()=>{
- const q=get('Q084')
+ const q=get('Q077')
  assert.equal((await grade(q,{...q.solution as Ddic,stage:'checked'})).state,'partial')
- assert.match((await grade(q,q.wrong)).message,/길이/)
+ const broken=structuredClone(q.solution as Ddic)
+ broken.fields.find(f=>f.name==='DEPT_ID')!.length=3
+ assert.match((await grade(q,broken)).message,/길이/)
+
 })
 test('ABAP 구문법과 신문법 · 별칭, 조건 순서, 대소문자와 행 순서',async()=>{
  const q=get('Q091')
@@ -183,7 +186,7 @@ test('Q081–Q083은 기존 키, 접근 경로, 검색과 반환의 업무 조�
   const answer=q.solution as Ddic
   return grade(q,{...answer,settings:{...answer.settings,...settings}})
  }
- assert.notEqual((await sub(q081,{Buffering:'Generic'})).state,'correct')
+ assert.notEqual((await grade(q081,q081.wrong)).state,'correct')
  assert.notEqual((await sub(q082,{IndexFields:'DEPT_ID,MANDT'})).state,'correct')
  assert.notEqual((await sub(q082,{IndexUniqueness:'유일'})).state,'correct')
  assert.notEqual((await sub(q083,{Return:'DEPT_NAME'})).state,'correct')
@@ -268,13 +271,13 @@ test('단계형 SQL로 전환한 문제의 이전 시도·완료와 새 SQL 초�
 test('기존 저장 ID는 새 표시 번호로 해석하지 않으며 삭제된 문제는 진도에서 제외한다',()=>{
  const direct={...emptyEntry,attempts:2,solved:true}
  const progress=restore({getItem:()=>JSON.stringify({last:'Q008',entries:{
-  Q008:direct,Q009:{...emptyEntry,draft:'초안'},Q010:direct,Q011:{...emptyEntry,completed:true},
+  Q008:direct,Q009:{...emptyEntry,draft:'초안'},Q010:direct,Q012:{...emptyEntry,completed:true},
  }})})
  assert.equal(progress.last,'Q009')
  assert.equal(progress.entries.Q009.draft,'초안')
  assert.equal(learningStatus(progress.entries.Q009),'풀이 중')
  assert.equal(learningStatus(progress.entries.Q010),'직접 해결')
- assert.equal(learningStatus(progress.entries.Q011),'이전 완료 기록')
+ assert.equal(learningStatus(progress.entries.Q012),'이전 완료 기록')
  assert.equal(bank.filter(q=>completed(progress.entries[q.id])).length,2)
 })
 test('학습 상태는 미시도·풀이 중·오답·직접 해결·열람 후 해결을 구분한다',()=>{
@@ -293,4 +296,87 @@ test('SQL 결과 비교는 중복 행, 값 차이, 열 개수를 구분한다',(
  assert.deepEqual(delta.extra.values,[['added',6]])
  assert.deepEqual(delta.changed,[{expected:['change',2],actual:['change',3],columns:[1]}])
  assert.ok(compareGrids(expected,{columns:['A'],values:[['same']]}).columnMismatch)
+})
+
+test('선택형 보기 전부의 판정 근거와 표 열이 빠짐없이 일치한다',()=>{
+ for(const q of bank.filter(q=>q.kind==='choice'||q.kind==='multi')){
+  const reasons=reasonsFor(q)
+  assert.deepEqual(Object.keys(reasons).sort(),[...q.options!].sort(),q.displayId)
+  assert.ok(Object.values(reasons).every(reason=>reason.trim().length>0),q.displayId)
+  if(q.optionTable){
+   assert.deepEqual(Object.keys(q.optionTable.rows).sort(),[...q.options!].sort(),q.displayId)
+   assert.ok(Object.values(q.optionTable.rows).every(row=>row.length===q.optionTable!.columns.length),q.displayId)
+  }
+ }
+})
+test('다중 선택은 누락, 추가, 두 상태 동시 발생을 구분한다',async()=>{
+ const q=get('Q037')
+ assert.match((await grade(q,['A'])).message,/항목이 더 있습니다/)
+ assert.match((await grade(q,['A','D','B'])).message,/만족하지 않는 항목도/)
+ assert.match((await grade(q,['A','B'])).message,/일부 빠졌고/)
+ assert.equal((await grade(q,['D','A'])).state,'correct')
+ assert.notEqual((await grade(q,['D','A','A'])).state,'correct')
+})
+test('수정된 문제의 과거 입력·완료는 보관만 하고 새 선택 초안은 계속 유지한다',()=>{
+ const old={...emptyEntry,attempts:2,wrong:1,solved:true,draft:tables.ZEMPLOYEE.rows}
+ const read=(entries:object)=>restore({getItem:()=>JSON.stringify({last:'Q011',entries})})
+ const first=read({Q011:old,Q010:{...emptyEntry,draft:['MANDT']},Q025:{...emptyEntry,draft:get('Q025').solution}})
+ const changed=first.entries.Q011
+ assert.equal(first.last,'Q011')
+ assert.equal(changed.revision,2)
+ assert.equal(changed.attempts,0)
+ assert.equal(changed.draft,undefined)
+ assert.equal(completed(changed),false)
+ assert.equal(changed.previous?.attempts,2)
+ assert.equal(changed.previous?.solved,true)
+ assert.deepEqual(changed.previous?.draft,old.draft)
+ assert.deepEqual(first.entries.Q010.draft,['MANDT'])
+ assert.deepEqual(first.entries.Q025.draft,get('Q025').solution)
+ const repeated=read({...first.entries,Q011:{...changed,draft:['B'],attempts:1}})
+ assert.deepEqual(repeated.entries.Q011.draft,['B'])
+ assert.equal(repeated.entries.Q011.attempts,1)
+ assert.deepEqual(repeated.entries.Q011.previous,changed.previous)
+})
+test('부분 ERD와 DDIC의 시작값에는 필요한 핵심 결정이 비어 있다',async()=>{
+ const erd=get('Q050')
+ const starter=blank(erd) as Design
+ assert.equal(starter.entities.length,2)
+ assert.ok(starter.entities.find(entity=>entity.name==='ZORDER_I')?.fields.includes('ITEM_NO'))
+ assert.deepEqual(starter.entities.find(entity=>entity.name==='ZORDER_I')?.keys,[])
+ assert.equal(starter.relations[0].cardinality,'')
+ assert.notEqual(await grade(erd,starter),await grade(erd,erd.solution))
+ const q=get('Q082')
+ const initial=blank(q) as Ddic
+ assert.deepEqual(initial.fields,(q.solution as Ddic).fields)
+ assert.equal(initial.settings.Index,undefined)
+ assert.equal(initial.stage,undefined)
+ assert.equal(bank.filter(item=>item.kind==='rows').length,0)
+})
+test('ABAP SQL 주석과 리터럴을 구분하고 주석이 포함된 답안을 실행한다',async()=>{
+ assert.deepEqual(sqlLine("WHERE x = 'a\"b' AND n = 42 \" 메모").filter(token=>token.style).map(token=>token.style),['keyword','literal','keyword','number','comment'])
+ assert.match(translate("SELECT order_id FROM zorder_h WHERE x = 'a\"b'."),/'a"b'/)
+ const q=get('Q087')
+ assert.equal((await grade(q,'* 주문 헤더\n'+q.solution+' " 문장 끝 주석',execute)).state,'correct')
+})
+
+test('후보 데이터는 함께 등록하는 것이 아니라 각 샘플 전체에 독립적으로 대조한다',()=>{
+ const examples:{id:string;table:string;add:Row}[]=[
+  {id:'Q011',table:'ZEMPLOYEE',add:{DEPT_ID:'D10',MANAGER_ID:null}},
+  {id:'Q023',table:'ZORDER_I',add:{QTY:4}},
+  {id:'Q037',table:'ZMATERIAL',add:{}},
+  {id:'Q098',table:'ZORDER_I',add:{}},
+ ]
+ for(const {id,table,add} of examples){
+  const q=get(id)
+  const accepted=(q.options??[]).filter(option=>{
+   const values=q.optionTable!.rows[option]
+   const row={...Object.fromEntries(q.optionTable!.columns.map((field,i)=>[field,field==='QTY'?Number(values[i]):values[i]])),...add}
+   return checkRows(table,[...tables[table].rows,row],{})===undefined
+  })
+  assert.deepEqual(accepted,q.solution,id)
+ }
+ const q=get('Q025')
+ const first=tables.SBOOK.rows[0]
+ const notSame=(q.options??[]).filter(option=>q.optionTable!.columns.some((field,i)=>q.optionTable!.rows[option][i]!==first[field]))
+ assert.deepEqual(notSame,q.solution)
 })
