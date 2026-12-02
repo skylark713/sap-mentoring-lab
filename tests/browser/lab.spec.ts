@@ -538,3 +538,217 @@ test('검색 도움말 설정은 타이핑 없이 비교하고 선택지별 근�
  const analysis=page.getByRole('dialog').getByRole('row').filter({hasText:'선택지 B'})
  await expect(analysis).toContainText('사원이 없는 부서가 목록에 나오지 않는다')
 })
+
+async function workspaceLayout(page:Page){
+ return page.evaluate(()=>{
+  function bounds(selector:string){
+   const {left,right,width,top,bottom}=document.querySelector(selector)!.getBoundingClientRect()
+   return {left,right,width,top,bottom}
+  }
+  const buttons=[...document.querySelectorAll('.practice-actions button')].map(button=>{
+   const {top,height,left,right}=button.getBoundingClientRect()
+   return {center:top+height/2,left,right}
+  })
+  return {
+   shell:bounds('.shell'),main:bounds('main'),sidebar:bounds('.sidebar'),reference:bounds('.reference-panel'),
+   practice:bounds('.practice-panel'),code:bounds('.code-shell'),dock:bounds('.action-dock'),buttons,
+   overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,
+  }
+ })
+}
+test('사이드바와 실습 확장 네 상태에서 작업 공간·SQL 편집기 너비가 정상이다',async({page,isMobile})=>{
+ await page.goto('./')
+ await go(page,'Q091')
+ const menu=page.getByRole('button',{name:'챕터 메뉴'})
+ const sidebar=page.getByRole('navigation',{name:'학습 챕터'})
+ const slider=page.getByRole('slider',{name:'참고 데이터 너비'})
+ const expand=page.getByRole('button',{name:'실습 확장',exact:true})
+ const restore=page.getByRole('button',{name:'자료와 함께 보기'})
+ const reference=page.getByRole('region',{name:'문제 설명 및 자료'})
+ const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
+ const originalViewport=page.viewportSize()!
+ const draft=bank.find(q=>q.id==='Q091')!.sqlLesson!.classic
+ await editor.fill(draft)
+
+ async function assertLayout(open:boolean,expanded:boolean){
+  await expect(menu).toHaveAttribute('aria-expanded',String(open))
+  if(open) await expect(sidebar).toBeVisible()
+  else await expect(sidebar).not.toBeVisible()
+  if(expanded) await expect(reference).not.toBeVisible()
+  else{
+   await expect(reference.getByRole('heading',{level:1})).toHaveText('복합 키를 활용한 JOIN 조건 작성')
+   await expect(reference.getByRole('region',{name:'기대 결과'}).getByRole('table')).toHaveCount(1)
+  }
+  await expect(editor).toHaveValue(draft)
+  const box=await workspaceLayout(page)
+  const stacked=await page.evaluate(()=>matchMedia('(max-width: 860px)').matches)
+  expect(box.overflow).toBe(false)
+  expect(box.main.left).toBeCloseTo(open&&!stacked?box.sidebar.right:box.shell.left,0)
+  expect(box.main.right).toBeCloseTo(box.shell.right,0)
+  expect(box.dock.right).toBeCloseTo(box.practice.right,0)
+  expect(box.code.width).toBeGreaterThan(250)
+  expect(box.code.right).toBeLessThanOrEqual(box.practice.right)
+  if(!expanded&&!stacked){
+   expect(box.reference.width).toBeGreaterThan(250)
+   expect(box.reference.top).toBeCloseTo(box.practice.top,0)
+   expect(box.reference.right).toBeLessThan(box.practice.left)
+  }else if(!expanded){
+   expect(box.reference.left).toBeCloseTo(box.practice.left,0)
+   expect(box.reference.bottom).toBeLessThanOrEqual(box.practice.top)
+  }else{
+   expect(box.reference.width).toBe(0)
+   expect(box.practice.left).toBeCloseTo(box.dock.left,0)
+  }
+  if(stacked||page.viewportSize()!.width>=1366){
+   const centers=box.buttons.map(button=>button.center)
+   expect(Math.max(...centers)-Math.min(...centers)).toBeLessThanOrEqual(1)
+  }
+  for(const button of box.buttons){
+   expect(button.left).toBeGreaterThanOrEqual(box.practice.left)
+   expect(button.right).toBeLessThanOrEqual(box.practice.right)
+  }
+  return box
+ }
+
+ if(isMobile) await menu.click()
+ const opened=await assertLayout(true,false)
+ if(!isMobile) await slider.press('End')
+ await menu.click()
+ const closed=await assertLayout(false,false)
+ if(!isMobile){
+  await expect(slider).toHaveValue('60')
+  await slider.press('Home')
+  const shrunk=await assertLayout(false,false)
+  expect(shrunk.reference.width).toBeLessThan(closed.reference.width)
+  expect(shrunk.code.width).toBeGreaterThan(opened.code.width)
+ }else expect(closed.main.width).toBe(opened.main.width)
+ await expand.click()
+ const expanded=await assertLayout(false,true)
+ expect(expanded.code.width).toBeGreaterThanOrEqual(closed.code.width)
+ await expect(slider).not.toBeVisible()
+ await menu.click()
+ await assertLayout(true,true)
+ await menu.click()
+ await restore.click()
+ await assertLayout(false,false)
+ if(!isMobile) await expect(slider).toHaveValue('32')
+
+ await page.setViewportSize({width:1024,height:650})
+ await assertLayout(isMobile,false)
+ const practiceScroll=page.locator('.practice-scroll')
+ const previousScroll=await practiceScroll.evaluate(el=>el.scrollTop)
+ await reference.evaluate(el=>{el.scrollTop=el.scrollHeight})
+ expect(await reference.evaluate(el=>el.scrollTop)).toBeGreaterThan(0)
+ expect(await practiceScroll.evaluate(el=>el.scrollTop)).toBe(previousScroll)
+ await page.setViewportSize({width:820,height:1024})
+ await assertLayout(false,false)
+ await page.setViewportSize(originalViewport)
+ await assertLayout(false,false)
+
+ const dock=page.getByRole('navigation',{name:'문제 이동'})
+ await dock.getByRole('button',{name:'다음 문제'}).click()
+ await expect(reference.getByRole('heading',{level:1})).toHaveText(bank.find(q=>q.id==='Q092')!.title)
+ await dock.getByRole('button',{name:'이전 문제'}).click()
+ await assertLayout(false,false)
+})
+
+test('간소화한 SQL 안내와 두 채점 경로를 확인한다',async({page})=>{
+ await page.goto('./')
+ await go(page,'Q091')
+ const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
+ const note=page.getByText('Ctrl + Enter로 채점할 수 있습니다.',{exact:true})
+ await expect(note).toBeVisible()
+ await expect(editor).toHaveAccessibleDescription('Ctrl + Enter로 채점할 수 있습니다.')
+ await expect(page.getByText(/SQL 지원 범위/)).toHaveCount(0)
+ await expect(page.getByRole('link',{name:/SAP 릴리스 자료/})).toHaveCount(0)
+ await editor.fill('SELECT f~bookid FROM sbook AS f FULL OUTER JOIN sflight AS a ON f~carrid = a~carrid.')
+ await editor.press('Control+Enter')
+ await expect(page.getByText(/이 실습에서 지원하지 않는 구문/)).toBeVisible()
+ const query=bank.find(q=>q.id==='Q091')!.sqlLesson!.modern
+ await editor.fill(query)
+ await editor.press('Control+Enter')
+ await expect(page.locator('.feedback.correct')).toBeVisible()
+ const keyboardResult=await page.locator('.feedback').innerText()
+ await expect(editor).toHaveValue(query)
+ await submit(page)
+ await expect(page.locator('.feedback')).toHaveText(keyboardResult,{useInnerText:true})
+ const attempts=await page.evaluate(()=>JSON.parse(localStorage.getItem('sap-mentoring-lab-v1')!).entries.Q091.attempts)
+ expect(attempts).toBe(3)
+ await go(page,'Q090')
+ await expect(note).toHaveCount(0)
+})
+
+test('레이아웃 전환은 객관식·다중 선택·ERD·DDIC 답안과 채점 이력을 보존한다',async({page,isMobile})=>{
+ await page.goto('./')
+ const menu=page.getByRole('button',{name:'챕터 메뉴'})
+ const feedback=page.locator('.feedback')
+ const stored=()=>page.evaluate(()=>localStorage.getItem('sap-mentoring-lab-v1'))
+ async function toggleLayout(){
+  const state=await stored()
+  const before=await feedback.innerText()
+  const initial=await menu.getAttribute('aria-expanded')
+  await menu.click()
+  await expect(menu).toHaveAttribute('aria-expanded',initial==='true'?'false':'true')
+  if(isMobile) await menu.click()
+  await page.getByRole('button',{name:'실습 확장',exact:true}).click()
+  await expect(feedback).toHaveText(before,{useInnerText:true})
+  await page.getByRole('button',{name:'자료와 함께 보기'}).click()
+  if(!isMobile) await menu.click()
+  await expect(menu).toHaveAttribute('aria-expanded',initial!)
+  expect(await stored()).toBe(state)
+  await expect(feedback).toHaveText(before,{useInnerText:true})
+ }
+
+ const choice=bank.find(q=>q.id==='Q072')!
+ await go(page,choice.id)
+ const radio=page.getByRole('radio',{name:choice.solution as string,exact:true})
+ await radio.check()
+ await page.getByRole('button',{name:/힌트 0\/2/}).click()
+ await submit(page)
+ await page.getByRole('button',{name:'정답 및 해설 보기'}).click()
+ const review=page.getByRole('dialog',{name:'정답 및 해설'})
+ const originalViewport=page.viewportSize()!
+ await page.setViewportSize({width:820,height:1024})
+ await expect(review).toBeVisible()
+ await page.setViewportSize(originalViewport)
+ await review.getByRole('button',{name:'닫기'}).click()
+ await toggleLayout()
+ await expect(radio).toBeChecked()
+ await expect(page.getByRole('button',{name:/힌트 1\/2/})).toBeVisible()
+ await expect(page.getByText('직접 해결',{exact:true})).toBeVisible()
+
+ await go(page,'Q011')
+ const candidate=page.getByRole('checkbox',{name:'선택지 B',exact:true})
+ await candidate.check()
+ await page.getByRole('button',{name:'채점하기'}).click()
+ await expect(feedback).toBeVisible()
+ await toggleLayout()
+ await expect(candidate).toBeChecked()
+
+ await go(page,'Q050')
+ const field=page.getByLabel('ZORDER_I ITEM_NO PK',{exact:true})
+ const relation=page.getByLabel('카디널리티',{exact:true})
+ await field.check()
+ await relation.selectOption('1:CN')
+ await page.getByRole('button',{name:'채점하기'}).click()
+ await expect(feedback).toBeVisible()
+ await toggleLayout()
+ await expect(field).toBeChecked()
+ await expect(relation).toHaveValue('1:CN')
+
+ await go(page,'Q071')
+ const object=page.getByLabel('Object',{exact:true})
+ await object.selectOption('Transparent Table')
+ for(const name of ['MANDT','DEPT_ID']) await page.getByRole('checkbox',{name:name+' Key',exact:true}).check()
+ await page.getByRole('button',{name:'설정 검사 및 활성화'}).click()
+ await submit(page)
+ await toggleLayout()
+ await expect(object).toHaveValue('Transparent Table')
+ await expect(page.getByText('활성화됨',{exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'초기화',exact:true}).click()
+ await expect(object).toHaveValue('')
+ await expect(feedback).toHaveCount(0)
+ const records=JSON.parse((await stored())!).entries
+ expect(records.Q071).toMatchObject({solved:true,attempts:1})
+ expect(records.Q072).toMatchObject({solved:true,revealed:true,hints:1})
+})

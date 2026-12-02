@@ -53,7 +53,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-Playwright는 빌드된 앱을 `/sap-mentoring-lab/` 아래에서 제공하고 데스크톱 및 모바일 화면을 테스트한다. 데스크톱 1366×768, 1440×900, 1920×1080과 Pixel 7 크기를 사용한다. 설치된 Chromium을 쓰려면 `SAP_CHROMIUM_PATH`에 해당 실행 파일 경로를 지정한다.
+Playwright는 빌드된 앱을 `/sap-mentoring-lab/` 아래에서 제공하고 데스크톱 및 모바일 화면을 테스트한다. 데스크톱 1366×768, 1440×900, 1680×900, 1920×1080과 태블릿 768×1024, Pixel 7 412×839를 사용한다. 설치된 Chromium을 쓰려면 `SAP_CHROMIUM_PATH`에 해당 실행 파일 경로를 지정한다.
 
 ## GitHub Pages 배포
 

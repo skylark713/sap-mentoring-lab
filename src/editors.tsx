@@ -270,7 +270,8 @@ function DdicEditor({q,value,change}:{q:Question;value:Ddic;change:(v:Ddic)=>voi
   {issue&&<p role="status" className="editor-help">{issue}</p>}
  </>
 }
-function CodeEditor({value,starter,change,submit,hostNames}:{value:string;starter:string;change:(s:string)=>void;submit:()=>void;hostNames:string[]}){
+function CodeEditor({value,starter,change,submit}:{value:string;starter:string;change:(s:string)=>void;submit:()=>void}){
+ const shortcutId=useId()
  const input=useRef<HTMLTextAreaElement>(null)
  const highlight=useRef<HTMLPreElement>(null)
  const numbers=useRef<HTMLDivElement>(null)
@@ -301,16 +302,12 @@ function CodeEditor({value,starter,change,submit,hostNames}:{value:string;starte
      <pre aria-hidden="true" ref={highlight}>{lines.map((text,i)=><span className={'code-line'+(i===line?' current-line':'')} key={i}>
       {sqlLine(text).map((token,j)=><span className={token.style} key={j}>{token.text}</span>)}{'\u200b'}
      </span>)}</pre>
-     <textarea ref={input} aria-label="ABAP SQL 코드" placeholder="SELECT ..." spellCheck={false} wrap="off" value={value} onKeyDown={keys} onSelect={e=>updateLine(e.currentTarget)} onChange={e=>{change(e.target.value);updateLine(e.currentTarget)}} onScroll={e=>{if(highlight.current){highlight.current.scrollTop=e.currentTarget.scrollTop;highlight.current.scrollLeft=e.currentTarget.scrollLeft}if(numbers.current)numbers.current.scrollTop=e.currentTarget.scrollTop}}/>
+     <textarea ref={input} aria-label="ABAP SQL 코드" aria-describedby={shortcutId} placeholder="SELECT ..." spellCheck={false} wrap="off" value={value} onKeyDown={keys} onSelect={e=>updateLine(e.currentTarget)} onChange={e=>{change(e.target.value);updateLine(e.currentTarget)}} onScroll={e=>{if(highlight.current){highlight.current.scrollTop=e.currentTarget.scrollTop;highlight.current.scrollLeft=e.currentTarget.scrollLeft}if(numbers.current)numbers.current.scrollTop=e.currentTarget.scrollTop}}/>
     </div>
    </div>
   </div>
+  <p id={shortcutId} className="sql-shortcut">Ctrl + Enter로 채점할 수 있습니다.</p>
   {copied&&<p role="status" className="editor-help">{copied}</p>}
-  <details className="editor-help"><summary>SQL 지원 범위 · Ctrl + Enter 채점</summary>브라우저 SQLite에서 단일 읽기 전용 SELECT를 실행합니다. 공백 또는 쉼표로 구분한 투영, ~ 별칭, INTO TABLE itab / @itab / @DATA(itab), INNER·LEFT·RIGHT JOIN, WHERE, GROUP BY, HAVING, ORDER BY와 기본 집계를 지원합니다. 클라이언트 의존 테이블은 100번만 사용합니다. 이 화면은 SAP 구문 검사기가 아닙니다. 중첩 SELECT, FULL OUTER JOIN, 클라이언트 전환은 실습 범위 밖입니다. INTO를 생략하면 실습에서 결과만 미리 볼 수 있습니다. ABAP에 옮길 때는 결과 대상을 지정하세요.
-   {hostNames.length>0&&<p>공급된 호스트 변수 <code>{hostNames.join(", ")}</code>는 이 문제의 예제 값을 사용합니다.</p>}
-   <p>ABAP 7.40 SP05부터 쉼표 목록, 호스트 변수의 @, RIGHT OUTER JOIN을 지원합니다. SELECT 끝의 INTO와 INTO의 @DATA 선언은 7.40 SP08부터 지원합니다.</p>
-   <a href="https://github.com/SAP-samples/abap-cheat-sheets/blob/main/33_ABAP_Release_News.md" target="_blank" rel="noreferrer">SAP 릴리스 자료 ↗</a>
-  </details>
  </>
 }
 export function Editor({q,value,change,submit}:{q:Question;value:Answer;change:(v:Answer)=>void;submit:()=>void}){
@@ -321,7 +318,7 @@ export function Editor({q,value,change,submit}:{q:Question;value:Answer;change:(
   case 'fk':return <RelationEditor names={q.tables} value={value as Relation} change={change} showCheckField={Boolean((q.solution as Relation).checkField)}/>
   case 'erd':return <ErdEditor q={q} value={value as Design} change={change}/>
   case 'ddic':return <DdicEditor q={q} value={value as Ddic} change={change}/>
-  case 'sql':return <CodeEditor value={value as string} starter={(q.starter as string|undefined)??''} change={change} submit={submit} hostNames={Object.keys(q.sqlLesson?.bindings??{})}/>
+  case 'sql':return <CodeEditor value={value as string} starter={(q.starter as string|undefined)??''} change={change} submit={submit}/>
   case 'match':return <div className="match-list">{q.entries?.map(entry=><Select key={entry} label={entry} options={ordered(q)} value={(value as Record<string,string>)[entry]??''} onChange={v=>{
    const matches={...value as Record<string,string>}
    if(v) matches[entry]=v
