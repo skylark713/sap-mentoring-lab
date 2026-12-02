@@ -1,7 +1,7 @@
 import { useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type ReactNode } from 'react'
 import { ArrowDown,ArrowUp,Copy,Database,GitBranch,Maximize2,Plus,RotateCcw,Trash2 } from 'lucide-react'
 import { tables,type Row } from './models'
-import { cards,type Answer,type Ddic,type DdicField,type Design,type Entity,type Question,type Relation } from './bank/schema'
+import { cards,type Answer,type Ddic,type Design,type Entity,type Question,type Relation } from './bank/schema'
 import { settings } from './bank/ch07'
 import { checkDdic } from './grade'
 import { sqlLine,type Grid,type GridDifference } from './sql'
@@ -236,40 +236,41 @@ function UniquePicker({entity,update}:{entity:Entity;update:(e:Entity)=>void}){
  </details>
 }
 function DdicEditor({q,value,change}:{q:Question;value:Ddic;change:(v:Ddic)=>void}){
- const [status,setStatus]=useState('')
- const patch=(next:Partial<Ddic>)=>{change({...value,...next,stage:undefined});setStatus('변경 사항을 저장하세요.')}
- const modify=(index:number,data:Partial<DdicField>)=>patch({fields:value.fields.map((f,i)=>i===index?{...f,...data}:f)})
+ const [issue,setIssue]=useState('')
+ const starter=q.starter as Ddic
  const config=q.solution as Ddic
- const stages={saved:'저장됨',checked:'검사 통과',active:'활성화됨'}
- function check(){
-  const issue=checkDdic(value)
-  setStatus(issue??'실습 객체 검사에 통과했습니다.')
-  if(!issue) change({...value,stage:'checked'})
+ const chooseKeys=starter.fields.some((field,i)=>field.key!==config.fields[i].key)
+ const canChooseKey=(i:number)=>chooseKeys&&!starter.fields[i].key
+ const fields=starter.fields.map((field,i)=>({
+  ...field,key:canChooseKey(i)?!!value.fields.find(f=>f.name===field.name)?.key:field.key,
+ }))
+ const draft={...value,fields,settings:{...value.settings,...starter.settings}}
+ const patch=(next:Partial<Ddic>)=>{change({...draft,...next,stage:undefined});setIssue('')}
+ function activate(){
+  const problem=checkDdic(draft)
+  setIssue(problem??'')
+  if(!problem) change({...draft,stage:'active'})
  }
  return <>
-  <p className="editor-help">SE11 개념을 연습하는 교육용 시뮬레이터입니다.</p>
-  <div className="controls dd-settings">{Object.keys(config.settings).map(key=><Select key={key} label={key} options={settings[key]} value={value.settings[key]??''} onChange={v=>patch({settings:{...value.settings,[key]:v}})}/>)}</div>
-  <div className="table-scroll"><table className="editable ddic"><thead><tr><th>Field</th><th>Key</th><th>Data Element</th><th>Data Type</th><th>Length</th><th>삭제</th></tr></thead>
-   <tbody>{value.fields.map((f,i)=><tr key={i}>
-    <td><input aria-label={`Field ${i+1}`} value={f.name} onChange={e=>modify(i,{name:e.target.value.toUpperCase()})}/></td>
-    <td><input type="checkbox" aria-label={`Key ${i+1}`} checked={f.key} onChange={e=>modify(i,{key:e.target.checked})}/></td>
-    <td><input aria-label={`Data Element ${i+1}`} value={f.element} onChange={e=>modify(i,{element:e.target.value.toUpperCase()})}/></td>
-    <td><select aria-label={`Data Type ${i+1}`} value={f.type} onChange={e=>modify(i,{type:e.target.value})}><option value="">선택</option>{['CHAR','CLNT','NUMC','LANG','DATS','INT4'].map(t=><option key={t}>{t}</option>)}</select></td>
-    <td><input aria-label={`Length ${i+1}`} type="number" value={f.length||''} min="1" onChange={e=>modify(i,{length:Number(e.target.value)})}/></td>
-    <td><button className="icon-btn" aria-label={`필드 ${i+1} 삭제`} onClick={()=>patch({fields:value.fields.filter((_,j)=>i!==j)})}><Trash2 size={14}/></button></td>
+  <p className="editor-help">주어진 필드 정의를 사용해 필요한 설정을 선택하세요. 실습 버튼은 SE11의 저장·검사·활성화 단계를 한 번에 연습합니다.</p>
+  <div className="controls dd-settings">{Object.keys(config.settings).map(key=>starter.settings[key]?
+   <div key={key} className="control"><span>{key}</span><strong>{starter.settings[key]}</strong></div>:
+   <Select key={key} label={key} options={settings[key]} value={draft.settings[key]??''} onChange={v=>patch({settings:{...draft.settings,[key]:v}})}/>)}</div>
+  <div className="table-scroll"><table className="ddic"><thead><tr><th scope="col">Field</th><th scope="col">Key</th><th scope="col">Data Type</th><th scope="col">Length</th></tr></thead>
+   <tbody>{fields.map((f,i)=><tr key={f.name}>
+    <th scope="row">{f.name}</th>
+    <td>{canChooseKey(i)?<input type="checkbox" aria-label={f.name+' Key'} checked={f.key} onChange={e=>patch({fields:fields.map((field,j)=>j===i?{...field,key:e.target.checked}:field)})}/>:f.key?'✓':'—'}</td>
+    <td>{f.type}</td><td>{f.length}</td>
    </tr>)}</tbody></table></div>
-  <button className="button small" onClick={()=>patch({fields:[...value.fields,{name:'',key:false,element:'',type:'',length:0}]})}><Plus size={15}/> 필드 추가</button>
-  {config.foreign&&<RelationEditor value={value.foreign??emptyRel(q.tables[0])} names={q.tables} fieldsFor={()=>value.fields.map(f=>f.name).filter(Boolean)} change={foreign=>patch({foreign})}/>}
+  {config.foreign&&<RelationEditor value={draft.foreign??emptyRel(q.tables[0])} names={q.tables} fieldsFor={()=>fields.map(f=>f.name)} change={foreign=>patch({foreign})}/>}
   <div className="inline-actions dd-actions">
-   <button className="button small" onClick={()=>{change({...value,stage:'saved'});setStatus('객체 초안을 저장했습니다.')}}>저장</button>
-   <button className="button small" disabled={value.stage!=='saved'} onClick={check}>검사</button>
-   <button className="button small primary" disabled={value.stage!=='checked'} onClick={()=>{change({...value,stage:'active'});setStatus('실습 객체를 활성화했습니다.')}}>활성화</button>
-   {value.stage&&<span className="muted">{stages[value.stage]}</span>}
+   <button className="button small primary" onClick={activate}>설정 검사 및 활성화</button>
+   {draft.stage==='active'&&<span className="muted">활성화됨</span>}
   </div>
-  {status&&<p role="status" className="editor-help">{status}</p>}
+  {issue&&<p role="status" className="editor-help">{issue}</p>}
  </>
 }
-function CodeEditor({value,change,submit}:{value:string;change:(s:string)=>void;submit:()=>void}){
+function CodeEditor({value,starter,change,submit,hostNames}:{value:string;starter:string;change:(s:string)=>void;submit:()=>void;hostNames:string[]}){
  const input=useRef<HTMLTextAreaElement>(null)
  const highlight=useRef<HTMLPreElement>(null)
  const numbers=useRef<HTMLDivElement>(null)
@@ -292,7 +293,7 @@ function CodeEditor({value,change,submit}:{value:string;change:(s:string)=>void;
   <div className="code-shell">
    <div className="code-toolbar"><strong>ABAP SQL</strong><span className="inline-actions">
     <button className="icon-btn" aria-label="SQL 코드 복사" onClick={async()=>{try{await navigator.clipboard.writeText(value);setCopied('복사됨')}catch{setCopied('이 브라우저에서 클립보드를 사용할 수 없습니다.')}}}><Copy size={15}/></button>
-    <button className="icon-btn" aria-label="SQL 코드 초기화" onClick={()=>{change('');setLine(0);setCopied('')}}><RotateCcw size={15}/></button>
+    <button className="icon-btn" aria-label="SQL 코드 초기화" onClick={()=>{change(starter);setLine(0);setCopied('')}}><RotateCcw size={15}/></button>
    </span></div>
    <div className="code-body">
     <div className="line-nums" ref={numbers} aria-hidden="true">{lines.map((_,i)=><div className={i===line?'current-line':undefined} key={i}>{i+1}</div>)}</div>
@@ -305,7 +306,8 @@ function CodeEditor({value,change,submit}:{value:string;change:(s:string)=>void;
    </div>
   </div>
   {copied&&<p role="status" className="editor-help">{copied}</p>}
-  <details className="editor-help"><summary>SQL 지원 범위 · Ctrl + Enter 채점</summary>브라우저 SQLite에서 단일 읽기 전용 SELECT를 실행합니다. 공백 또는 쉼표로 구분한 투영, ~ 별칭, INTO TABLE itab / @itab / @DATA(itab), INNER·LEFT·RIGHT JOIN, WHERE, GROUP BY, ORDER BY와 기본 집계를 지원합니다. 클라이언트 의존 테이블은 100번만 사용합니다. 이 화면은 SAP 구문 검사기가 아닙니다. 중첩 SELECT, FULL OUTER JOIN, 일반 호스트 변수와 클라이언트 전환은 실습 범위 밖입니다.
+  <details className="editor-help"><summary>SQL 지원 범위 · Ctrl + Enter 채점</summary>브라우저 SQLite에서 단일 읽기 전용 SELECT를 실행합니다. 공백 또는 쉼표로 구분한 투영, ~ 별칭, INTO TABLE itab / @itab / @DATA(itab), INNER·LEFT·RIGHT JOIN, WHERE, GROUP BY, HAVING, ORDER BY와 기본 집계를 지원합니다. 클라이언트 의존 테이블은 100번만 사용합니다. 이 화면은 SAP 구문 검사기가 아닙니다. 중첩 SELECT, FULL OUTER JOIN, 클라이언트 전환은 실습 범위 밖입니다. INTO를 생략하면 실습에서 결과만 미리 볼 수 있습니다. ABAP에 옮길 때는 결과 대상을 지정하세요.
+   {hostNames.length>0&&<p>공급된 호스트 변수 <code>{hostNames.join(", ")}</code>는 이 문제의 예제 값을 사용합니다.</p>}
    <p>ABAP 7.40 SP05부터 쉼표 목록, 호스트 변수의 @, RIGHT OUTER JOIN을 지원합니다. SELECT 끝의 INTO와 INTO의 @DATA 선언은 7.40 SP08부터 지원합니다.</p>
    <a href="https://github.com/SAP-samples/abap-cheat-sheets/blob/main/33_ABAP_Release_News.md" target="_blank" rel="noreferrer">SAP 릴리스 자료 ↗</a>
   </details>
@@ -319,7 +321,7 @@ export function Editor({q,value,change,submit}:{q:Question;value:Answer;change:(
   case 'fk':return <RelationEditor names={q.tables} value={value as Relation} change={change} showCheckField={Boolean((q.solution as Relation).checkField)}/>
   case 'erd':return <ErdEditor q={q} value={value as Design} change={change}/>
   case 'ddic':return <DdicEditor q={q} value={value as Ddic} change={change}/>
-  case 'sql':return <CodeEditor value={value as string} change={change} submit={submit}/>
+  case 'sql':return <CodeEditor value={value as string} starter={(q.starter as string|undefined)??''} change={change} submit={submit} hostNames={Object.keys(q.sqlLesson?.bindings??{})}/>
   case 'match':return <div className="match-list">{q.entries?.map(entry=><Select key={entry} label={entry} options={ordered(q)} value={(value as Record<string,string>)[entry]??''} onChange={v=>{
    const matches={...value as Record<string,string>}
    if(v) matches[entry]=v

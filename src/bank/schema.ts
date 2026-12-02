@@ -16,6 +16,14 @@ export type Payloads = {
  choice:string; multi:string[]; match:Record<string,string>; cell:string[];
  rows:Row[]; key:string[]; fk:Relation; erd:Design; cardinality:string; ddic:Ddic; sql:string;
 }
+export type SqlJoinRule = {
+ from:string; to:string; kind:'inner'|'preserve'; keys:[string,string][]
+ filter?:{field:string;value:string|number}; feedback:string
+}
+export type SqlLesson = {
+ classic:string; modern:string; declarations:string; concept:string; takeaway:string
+ codeNotes:[string,string][]; rules:SqlJoinRule[]; note?:string; bindings?:Record<string,string|number>
+}
 export type OptionTable = {columns:string[]; rows:Record<string,string[]>}
 export type ExerciseType = keyof Payloads
 export type Answer = Payloads[ExerciseType]
@@ -25,7 +33,7 @@ export type Question<K extends ExerciseType = ExerciseType> = {
  kind:K; solution:Payloads[K]; alternatives?:Payloads[K][]; wrong:Payloads[K]; criteria:string; error:string;
  options?:string[]; entries?:string[]; focus?:string; related?:string[];
  starter?:Payloads[K]; optionTable?:OptionTable; optionReasons?:Record<string,string>; givenDesign?:Design;
- revision?:number; primaryTables?:string[]; predictResult?:boolean;
+ revision?:number; primaryTables?:string[]; predictResult?:boolean; sqlLesson?:SqlLesson;
  steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>;
  extraData:Record<string, Row[]>;
 }
@@ -41,7 +49,7 @@ export type Config<K extends ExerciseType> = {
  solution:Payloads[K]; alternatives?:Payloads[K][]; wrong:Payloads[K]; criteria:string; error:string;
  options?:string[]; entries?:string[]; focus?:string; related?:string[];
  starter?:Payloads[K]; optionTable?:OptionTable; optionReasons?:Record<string,string>; givenDesign?:Design;
- revision?:number; primaryTables?:string[]; predictResult?:boolean;
+ revision?:number; primaryTables?:string[]; predictResult?:boolean; sqlLesson?:SqlLesson;
  steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>; resource?:string; extraData?:Record<string, Row[]>
 }
 export function problem<K extends ExerciseType>(sourceChapter:number, kind:K, data:Base, config:Config<K>):Question<K> {
@@ -94,7 +102,7 @@ export const dd = (fields:string[], settings:Record<string,string>, wrong:Partia
   return {name,type,length:Number(length),key:key==='K',element}
  })
  const solution:Ddic = {fields:specs,settings,foreign,stage:'active'}
- return {solution,wrong:{...solution,...wrong},criteria:'필드 속성과 문제에서 요구하는 객체·기술 설정을 맞춘 후 저장, 검사, 활성화를 완료한다.',error}
+ return {solution,wrong:{...solution,...wrong},criteria:'주어진 필드에서 필요한 키와 설정을 골라 검사와 활성화를 완료한다.',error}
 }
 export function prepared(config:Config<'ddic'>,unset:string[],keysToChoose:string[]=[]):Config<'ddic'>{
  const {fields,settings}=config.solution
