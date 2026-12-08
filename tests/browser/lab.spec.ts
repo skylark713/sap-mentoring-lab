@@ -554,6 +554,7 @@ async function workspaceLayout(page:Page){
    shell:bounds('.shell'),main:bounds('main'),sidebar:bounds('.sidebar'),reference:bounds('.reference-panel'),
    practice:bounds('.practice-panel'),code:bounds('.code-shell'),dock:bounds('.action-dock'),buttons,
    overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,
+   header:bounds('.app-header'),search:bounds('.header-list'),
   }
  })
 }
@@ -584,6 +585,7 @@ test('사이드바와 실습 확장 네 상태에서 작업 공간·SQL 편집�
   const box=await workspaceLayout(page)
   const stacked=await page.evaluate(()=>matchMedia('(max-width: 860px)').matches)
   expect(box.overflow).toBe(false)
+  expect(box.search.right).toBeLessThanOrEqual(box.header.right)
   expect(box.main.left).toBeCloseTo(open&&!stacked?box.sidebar.right:box.shell.left,0)
   expect(box.main.right).toBeCloseTo(box.shell.right,0)
   expect(box.dock.right).toBeCloseTo(box.practice.right,0)

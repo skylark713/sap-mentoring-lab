@@ -204,7 +204,7 @@ dialog::backdrop{background:#13284788}
 
 /* The action bar is a grid row, leaving the full remainder of the viewport to the work area. */
 html,body,#root{height:100%}
-.app{height:100dvh;min-height:0;overflow:hidden}
+.app{height:100dvh;min-height:0;overflow:clip}
 .app-header{height:58px;flex:none;padding:0 18px;gap:12px;position:relative;z-index:4}
 .brand-area strong{font-size:1rem}
 .brand-logo{width:34px;height:34px;border-radius:9px}
@@ -381,12 +381,14 @@ main{grid-area:workspace;height:100%;min-height:0;padding:10px 12px 0;max-width:
 .abap-snippet{margin:8px 0 0;overflow:auto;padding:12px;border-radius:7px;background:#f4f7fc;color:#233d5a;font-size:.78rem;line-height:1.55}
 .feedback.unsupported{border-color:#f3d9a4;background:#fff9ea;color:#6d4815}
 @media(max-width:660px){
- .app-header .header-actions{gap:5px;min-width:0}
+ .app-header .brand-area{min-width:0}
+ .app-header .brand-area strong{min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .app-header .header-actions{gap:5px;flex:none}
  .app-header .course-select{width:105px;min-width:82px}
  .app-header .header-list{width:32px;flex:none}
  .app-header .header-list span{display:none}
  .app-header .progress-percent{white-space:nowrap}
 }
 @media(max-width:390px){
- .app-header .brand-area strong{max-width:72px;white-space:normal;font-size:.75rem;line-height:1.12}
+ .app-header .brand-area strong{font-size:.75rem}
 }
