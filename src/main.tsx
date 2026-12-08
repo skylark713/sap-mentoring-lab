@@ -2,17 +2,17 @@ import { StrictMode,useEffect,useLayoutEffect,useRef,useState,type CSSProperties
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft,ArrowRight,BookOpen,Check,ChevronRight,Eye,FlaskConical,Layers3,Lightbulb,Maximize2,Menu,Minimize2,RotateCcw,Search } from 'lucide-react'
 import wasm from 'sql.js/dist/sql-wasm.wasm?url'
-import { bank } from './bank'
-import { chapters,levels,type Answer,type Question } from './bank/schema'
+import { courses, type Course } from './courses'
+import { levels,type Answer,type Question } from './bank/schema'
 import { Editor,ReferencePane,SqlComparison,SqlGrid } from './editors'
 import { blank,grade,type Grade } from './grade'
 import { makeSqlEngine,type Grid } from './sql'
-import { attempt,completed,emptyEntry,initial,learningStatus,persist,resetPractice,restore,unlockHint,type Entry } from './storage'
+import { attempt,completed,emptyEntry,initial,learningStatus,persist,resetPractice,restore,restoreCourse,unlockHint,type Entry } from './storage'
 import { AnswerReview } from './learning/AnswerReview'
 import { Modal } from './Modal'
 import './styles.css'
 
-const kindNames:Record<Question['kind'],string>={choice:'객관식',multi:'다중 선택',match:'용어 연결',cell:'데이터 셀 선택',rows:'데이터 편집',key:'키 필드 선택',fk:'외래 키 설정',erd:'ERD 편집기',cardinality:'카디널리티 설정',ddic:'DDIC 시뮬레이터',sql:'SQL 에디터'}
+const kindNames:Record<Question['kind'],string>={choice:'객관식',multi:'다중 선택',match:'용어 연결',cell:'데이터 셀 선택',rows:'데이터 편집',key:'키 필드 선택',fk:'외래 키 설정',erd:'ERD 편집기',cardinality:'카디널리티 설정',ddic:'DDIC 시뮬레이터',sql:'SQL 에디터',abap:'ABAP 에디터'}
 const pad=(n:number)=>String(n).padStart(2,'0')
 const browserStorage={
  getItem:(key:string)=>window.localStorage.getItem(key),
@@ -130,7 +130,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
      <Editor key={'editor-'+resetVersion} q={q} value={answer} change={change} submit={()=>void submit()}/>
      <details key={'rubric-'+resetVersion} className="rubric"><summary>채점 기준</summary><p>{q.criteria}</p></details>
      {feedback&&<section role="status" tabIndex={-1} ref={result} className={'feedback '+feedback.state}>
-      <strong>{feedback.state==='correct'?'정답입니다':feedback.state==='partial'?'부분 정답':feedback.state==='empty'?'입력 필요':'다시 확인해 보세요'}</strong>
+      <strong>{feedback.state==='correct'?'정답입니다':feedback.state==='partial'?'부분 정답':feedback.state==='empty'?'입력 필요':feedback.state==='unsupported'?'구문 검증 범위 밖':'다시 확인해 보세요'}</strong>
       <p>{feedback.message}</p>
       {feedback.grid&&<details open={!!feedback.delta}><summary>실행 결과 · {feedback.grid.values.length}행</summary>
        <SqlGrid grid={feedback.grid}/>{feedback.delta&&<SqlComparison delta={feedback.delta}/>}
@@ -168,8 +168,9 @@ function statusMatches(filter:Filter,entry?:Entry){
   default:return true
  }
 }
-function App(){
- const [progress,setProgress]=useState(()=>restore(browserStorage))
+function App({course,changeCourse}:{course:Course;changeCourse:(id:string)=>void}){
+ const {bank,chapters,storage}=course
+ const [progress,setProgress]=useState(()=>storage?restoreCourse(browserStorage,storage,bank):restore(browserStorage))
  const [chapter,setChapter]=useState(0)
  const [level,setLevel]=useState('')
  const [filter,setFilter]=useState<Filter>('all')
@@ -183,7 +184,7 @@ function App(){
  const current=bank.find(q=>q.id===progress.last)??bank[0]
  const totalSolved=bank.filter(q=>completed(progress.entries[q.id])).length
  const percentage=Math.round(totalSolved/bank.length*100)
- useEffect(()=>{setStoreError(!persist(browserStorage,progress))},[progress])
+ useEffect(()=>{setStoreError(!persist(browserStorage,progress,storage))},[progress,storage])
  function open(q:Question){
   setProgress(p=>({...p,last:q.id}))
   setList(false)
@@ -211,9 +212,12 @@ function App(){
     <div className="brand-logo"><Layers3 size={22}/></div><strong>SAP Mentoring Lab</strong>
    </div>
    <div className="header-actions">
+    <select className="course-select" aria-label="학습 과정" value={course.id} onChange={e=>changeCourse(e.target.value)}>
+     {courses.map(item=><option value={item.id} key={item.id}>{item.label}</option>)}
+    </select>
     <div className="header-progress"><div><span>학습 진행률</span><strong>{totalSolved} / {bank.length} 완료</strong></div><progress max={bank.length} value={totalSolved} aria-label="전체 학습 진행률"/></div>
     <span className="progress-percent" aria-label={'전체 진행 '+percentage+'%'}><span className="mobile-count">{totalSolved}/{bank.length} · </span>{percentage}%</span>
-    <button className="button header-list" onClick={()=>setList(true)}><Search size={17}/><span>문제 목록 · 검색</span></button>
+    <button className="button header-list" aria-label="문제 목록 · 검색" onClick={()=>setList(true)}><Search size={17}/><span>문제 목록 · 검색</span></button>
    </div>
   </header>
   <div className={sidebar?'shell':'shell sidebar-collapsed'}>
@@ -255,9 +259,21 @@ function App(){
    </div>
   </Modal>}
   {reset&&<Modal label="전체 학습 기록 초기화" close={()=>setReset(false)}><div className="modal-content">
-   <p>저장된 답안, 시도, 힌트, 진도를 모두 지우고 첫 문제로 돌아갑니다.</p>
-   <div className="inline-actions"><button className="button" onClick={()=>setReset(false)} autoFocus>취소</button><button className="button primary" onClick={()=>{setProgress(initial);chooseChapter(0);setSession(n=>n+1);setReset(false)}}>기록 지우기</button></div>
+   <p>현재 과정에 저장된 답안, 시도, 힌트, 진도를 모두 지우고 첫 문제로 돌아갑니다.</p>
+   <div className="inline-actions"><button className="button" onClick={()=>setReset(false)} autoFocus>취소</button><button className="button primary" onClick={()=>{setProgress(storage?{last:bank[0].id,entries:{}}:initial);chooseChapter(0);setSession(n=>n+1);setReset(false)}}>기록 지우기</button></div>
   </div></Modal>}
  </div>
 }
-createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>)
+function currentCourse(){
+ return courses.find(course=>location.hash==='#'+course.id)??courses[0]
+}
+function Root(){
+ const [course,setCourse]=useState(currentCourse)
+ useEffect(()=>{
+  const onHashChange=()=>setCourse(currentCourse())
+  window.addEventListener('hashchange',onHashChange)
+  return ()=>window.removeEventListener('hashchange',onHashChange)
+ },[])
+ return <App key={course.id} course={course} changeCourse={id=>{location.hash=id}}/>
+}
+createRoot(document.getElementById('root')!).render(<StrictMode><Root/></StrictMode>)

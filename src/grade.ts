@@ -1,10 +1,11 @@
+import { abapForm, abapTokens } from './abap/syntax'
 import { primary,tables,type Row } from './models'
 import { cards,type Answer,type Design,type Ddic,type Question,type Relation } from './bank/schema'
 import { joinRequirementsIssue } from './abapQuery'
 import { compareGrids,equalGrid,SqlInputError,type Grid,type GridDifference,type SqlEngine } from './sql'
 import { reasonsFor } from './learning/optionReview'
 
-export type Grade = { state:'empty'|'partial'|'wrong'|'correct'; message:string; grid?:Grid; delta?:GridDifference }
+export type Grade = { state:'empty'|'partial'|'wrong'|'correct'|'unsupported'; message:string; grid?:Grid; delta?:GridDifference }
 const result=(state:Grade['state'],message:string,grid?:Grid):Grade=>({state,message,grid})
 const correct=(grid?:Grid)=>result('correct','업무 규칙과 채점 기준을 충족했습니다.',grid)
 const stable=(value:unknown):unknown=>{
@@ -100,6 +101,19 @@ export function blank(q:Question):Answer {
 }
 export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise<Grade>{
  if(json(answer)===json(blank(q))) return result('empty','답안을 입력하거나 실습 데이터를 수정하세요.')
+ if(q.kind==='abap'){
+  const tokens=abapTokens(String(answer))
+  if(!tokens) return result('unsupported','이 실습의 구문 검증에서 처리할 수 없는 문자 또는 닫히지 않은 문자열이 있습니다.')
+  if(!tokens.length) return result('empty','실행문을 입력하세요.')
+  const form=abapForm(tokens)
+  if([q.solution,...q.alternatives??[]].some(code=>abapForm(abapTokens(String(code))!)===form)) return correct()
+  if(tokens.at(-1)!=='.'||tokens.some((token,i)=>token==='.'&&tokens[i-1]==='.'))
+   return result('wrong','ABAP 문장의 마침표를 확인하세요.')
+  const known=new Set([q.solution,q.wrong,...q.alternatives??[]].flatMap(code=>abapTokens(String(code))??[]))
+  if(tokens.some(token=>/^[A-Z_]/.test(token)&&!known.has(token)))
+   return result('unsupported','이 실습에서 확인할 수 없는 식별자 또는 구문이 있습니다. '+q.error)
+  return result('wrong',q.error)
+ }
  if(q.kind==='sql'){
   if(typeof answer!=='string'||!answer.trim()) return result('empty','SQL 코드를 입력하세요.')
   if(!execute) return result('wrong','실습 SQL 엔진을 초기화하지 못했습니다.')

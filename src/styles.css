@@ -376,3 +376,17 @@ main{grid-area:workspace;height:100%;min-height:0;padding:10px 12px 0;max-width:
 .option-analysis{list-style:none;margin:5px 0;padding:0;display:grid;gap:7px}
 .option-analysis li{padding:8px 10px;background:#f6f9fd;border:1px solid #e4ecf5;border-radius:6px}
 .option-analysis p{margin:2px 0 0}
+
+.course-select{max-width:100%;text-overflow:ellipsis}
+.abap-snippet{margin:8px 0 0;overflow:auto;padding:12px;border-radius:7px;background:#f4f7fc;color:#233d5a;font-size:.78rem;line-height:1.55}
+.feedback.unsupported{border-color:#f3d9a4;background:#fff9ea;color:#6d4815}
+@media(max-width:660px){
+ .app-header .header-actions{gap:5px;min-width:0}
+ .app-header .course-select{width:105px;min-width:82px}
+ .app-header .header-list{width:32px;flex:none}
+ .app-header .header-list span{display:none}
+ .app-header .progress-percent{white-space:nowrap}
+}
+@media(max-width:390px){
+ .app-header .brand-area strong{max-width:72px;white-space:normal;font-size:.75rem;line-height:1.12}
+}

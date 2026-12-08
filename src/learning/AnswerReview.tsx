@@ -7,7 +7,7 @@ import { conceptFor } from './chapters'
 import { walkthroughs } from './walkthroughs'
 import { reasonsFor } from './optionReview'
 import { DesignDiagram } from '../DesignDiagram'
-import { SqlAnswer } from './SqlAnswer'
+import { CodeBlock, SqlAnswer } from './SqlAnswer'
 
 const limits:Record<string,string>={'1':'정확히 1개',C:'0 또는 1개',N:'1개 이상',CN:'0개 이상'}
 function Relationship({value,child='FK 테이블',parent='체크 테이블'}:{value:string;child?:string;parent?:string}){
@@ -93,6 +93,15 @@ export function AnswerReview({q,expected}:{q:Question;expected?:Grid}){
   </section>
   {expected&&<section><h3>기본 데이터의 실행 결과</h3><SqlGrid grid={expected}/></section>}
   <p className="answer-takeaway"><b>핵심 정리</b> {lesson.takeaway}</p>
+  <a href={q.resource} target="_blank" rel="noreferrer">SAP 학습자료 열기 ↗</a>
+ </div>
+ if(q.curriculum) return <div className="modal-content answer-reasoning">
+  <h3>{q.displayId} · {q.title}</h3>
+  <section aria-label="정답"><h3>정답</h3>{q.kind==='abap'
+   ?<><CodeBlock text={String(q.solution)} label="ABAP 예제 답안" plain/>{q.alternatives?.map(code=><details key={String(code)}><summary>대체 풀이</summary><CodeBlock text={String(code)} label="ABAP 대체 답안" plain/></details>)}</>
+   :<Solution q={q}/>}</section>
+  <section aria-label="풀이 설명"><h3>문제 해결 과정</h3><ExplanationText text={q.explanation}/></section>
+  <section><h3>자주 하는 실수</h3><p>{q.error}</p></section>
   <a href={q.resource} target="_blank" rel="noreferrer">SAP 학습자료 열기 ↗</a>
  </div>
  const concept=conceptFor(q)
