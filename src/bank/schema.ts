@@ -14,7 +14,7 @@ export type DdicField = { name:string; type:string; length:number; key:boolean; 
 export type Ddic = { fields:DdicField[]; settings:Record<string,string>; stage?:'saved'|'checked'|'active'; foreign?:Relation }
 export type Payloads = {
  choice:string; multi:string[]; match:Record<string,string>; cell:string[];
- rows:Row[]; key:string[]; fk:Relation; erd:Design; cardinality:string; ddic:Ddic; sql:string;
+ rows:Row[]; key:string[]; fk:Relation; erd:Design; cardinality:string; ddic:Ddic; sql:string; abap:string;
 }
 export type SqlJoinRule = {
  from:string; to:string; kind:'inner'|'preserve'; keys:[string,string][]
@@ -36,6 +36,7 @@ export type Question<K extends ExerciseType = ExerciseType> = {
  starter?:Payloads[K]; optionTable?:OptionTable; optionReasons?:Record<string,string>; givenDesign?:Design;
  revision?:number; primaryTables?:string[]; predictResult?:boolean; sqlLesson?:SqlLesson;
  steps?:string[]; comparison?:{label:string; query:string}; requiredUnique?:Record<string,string[][]>; cardinalityScope?:CardinalityScope;
+ sourceCode?:string; sample?:{columns:string[];rows:string[][]}; curriculum?:boolean;
  extraData:Record<string, Row[]>;
 }
 export const docs = {

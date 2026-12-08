@@ -50,12 +50,24 @@ export function restore(storage:Pick<Storage,'getItem'>):Progress{
  } catch { return initial }
  return initial
 }
-export function persist(storage:Pick<Storage,'setItem'>,state:Progress):boolean{
- try { storage.setItem(storageKey,JSON.stringify(state)); return true }
+export function restoreCourse(storage:Pick<Storage,'getItem'>,key:string,questions:{id:string}[]):Progress{
+ const fallback={last:questions[0].id,entries:{}}
+ try {
+  const parsed=JSON.parse(storage.getItem(key)??'null') as Progress|null
+  if(!parsed||!parsed.entries||typeof parsed.entries!=='object') return fallback
+  const entries=Object.fromEntries(questions.flatMap(({id})=>{
+   const entry=parsed.entries[id]
+   return entry&&typeof entry==='object'?[[id,{...emptyEntry,...entry}]]:[]
+  }))
+  return {last:questions.some(q=>q.id===parsed.last)?parsed.last:fallback.last,entries}
+ } catch { return fallback }
+}
+export function persist(storage:Pick<Storage,'setItem'>,state:Progress,key=storageKey):boolean{
+ try { storage.setItem(key,JSON.stringify(state)); return true }
  catch { return false }
 }
 export function attempt(entry:Entry,grade:Grade):Entry{
- if(grade.state==='empty') return entry
+ if(grade.state==='empty'||grade.state==='unsupported') return entry
  const passed=grade.state==='correct'
  return {...entry,attempts:entry.attempts+1,wrong:entry.wrong+Number(!passed),solved:entry.solved||(passed&&!entry.revealed),assisted:entry.assisted||(passed&&entry.revealed)}
 }

@@ -69,6 +69,8 @@ export function ReferencePane({q,expected,comparison,revealResult=false}:{q:Ques
  const references=q.tables.flatMap(child=>tables[child].refs.filter(ref=>q.tables.includes(ref.parent)).map(ref=>({child,...ref})))
  return <div className="reference-data">
   {q.tables.some(name=>tables[name].model==='A')&&<p className="data-scope">항공 예약 표는 SAP Flight Model의 테이블 이름을 사용한 교육용 데이터입니다. 실습에 필요한 필드와 행만 제공합니다.</p>}
+  {q.sourceCode&&<section className="data-card"><h3>제공 코드</h3><pre className="abap-snippet"><code>{q.sourceCode}</code></pre></section>}
+  {q.sample&&<section className="data-card"><h3>실습 데이터</h3><SqlGrid grid={{columns:q.sample.columns,values:q.sample.rows}}/></section>}
   {q.givenDesign&&<section className="data-card" aria-label="주어진 ERD"><h3>주어진 ERD</h3><DesignDiagram design={q.givenDesign}/></section>}
   {visible.map(dataCard)}
   {extra.length>0&&<details className="extra-tables"><summary>추가 참고 테이블 · {extra.length}개</summary>{extra.map(dataCard)}</details>}
@@ -272,8 +274,9 @@ function DdicEditor({q,value,change}:{q:Question;value:Ddic;change:(v:Ddic)=>voi
   {issue&&<p role="status" className="editor-help">{issue}</p>}
  </>
 }
-function CodeEditor({value,starter,change,submit}:{value:string;starter:string;change:(s:string)=>void;submit:()=>void}){
+function CodeEditor({value,starter,change,submit,abap=false}:{value:string;starter:string;change:(s:string)=>void;submit:()=>void;abap?:boolean}){
  const shortcutId=useId()
+ const language=abap?'ABAP':'ABAP SQL'
  const input=useRef<HTMLTextAreaElement>(null)
  const highlight=useRef<HTMLPreElement>(null)
  const numbers=useRef<HTMLDivElement>(null)
@@ -294,17 +297,17 @@ function CodeEditor({value,starter,change,submit}:{value:string;starter:string;c
  }
  return <>
   <div className="code-shell">
-   <div className="code-toolbar"><strong>ABAP SQL</strong><span className="inline-actions">
-    <button className="icon-btn" aria-label="SQL 코드 복사" onClick={async()=>{try{await navigator.clipboard.writeText(value);setCopied('복사됨')}catch{setCopied('이 브라우저에서 클립보드를 사용할 수 없습니다.')}}}><Copy size={15}/></button>
-    <button className="icon-btn" aria-label="SQL 코드 초기화" onClick={()=>{change(starter);setLine(0);setCopied('')}}><RotateCcw size={15}/></button>
+   <div className="code-toolbar"><strong>{language}</strong><span className="inline-actions">
+    <button className="icon-btn" aria-label={abap?"ABAP 코드 복사":"SQL 코드 복사"} onClick={async()=>{try{await navigator.clipboard.writeText(value);setCopied('복사됨')}catch{setCopied('이 브라우저에서 클립보드를 사용할 수 없습니다.')}}}><Copy size={15}/></button>
+    <button className="icon-btn" aria-label={abap?"ABAP 코드 초기화":"SQL 코드 초기화"} onClick={()=>{change(starter);setLine(0);setCopied('')}}><RotateCcw size={15}/></button>
    </span></div>
    <div className="code-body">
     <div className="line-nums" ref={numbers} aria-hidden="true">{lines.map((_,i)=><div className={i===line?'current-line':undefined} key={i}>{i+1}</div>)}</div>
     <div className="code-area">
      <pre aria-hidden="true" ref={highlight}>{lines.map((text,i)=><span className={'code-line'+(i===line?' current-line':'')} key={i}>
-      {sqlLine(text).map((token,j)=><span className={token.style} key={j}>{token.text}</span>)}{'\u200b'}
+      {abap?text:sqlLine(text).map((token,j)=><span className={token.style} key={j}>{token.text}</span>)}{'\u200b'}
      </span>)}</pre>
-     <textarea ref={input} aria-label="ABAP SQL 코드" aria-describedby={shortcutId} placeholder="SELECT ..." spellCheck={false} wrap="off" value={value} onKeyDown={keys} onSelect={e=>updateLine(e.currentTarget)} onChange={e=>{change(e.target.value);updateLine(e.currentTarget)}} onScroll={e=>{if(highlight.current){highlight.current.scrollTop=e.currentTarget.scrollTop;highlight.current.scrollLeft=e.currentTarget.scrollLeft}if(numbers.current)numbers.current.scrollTop=e.currentTarget.scrollTop}}/>
+     <textarea ref={input} aria-label={language+" 코드"} aria-describedby={shortcutId} placeholder={abap?undefined:"SELECT ..."} spellCheck={false} wrap="off" value={value} onKeyDown={keys} onSelect={e=>updateLine(e.currentTarget)} onChange={e=>{change(e.target.value);updateLine(e.currentTarget)}} onScroll={e=>{if(highlight.current){highlight.current.scrollTop=e.currentTarget.scrollTop;highlight.current.scrollLeft=e.currentTarget.scrollLeft}if(numbers.current)numbers.current.scrollTop=e.currentTarget.scrollTop}}/>
     </div>
    </div>
   </div>
@@ -320,7 +323,7 @@ export function Editor({q,value,change,submit}:{q:Question;value:Answer;change:(
   case 'fk':return <RelationEditor names={q.tables} value={value as Relation} change={change} showCheckField={Boolean((q.solution as Relation).checkField)}/>
   case 'erd':return <ErdEditor q={q} value={value as Design} change={change}/>
   case 'ddic':return <DdicEditor q={q} value={value as Ddic} change={change}/>
-  case 'sql':return <CodeEditor value={value as string} starter={(q.starter as string|undefined)??''} change={change} submit={submit}/>
+  case 'abap':case 'sql':return <CodeEditor abap={q.kind==='abap'} value={value as string} starter={(q.starter as string|undefined)??''} change={change} submit={submit}/>
   case 'match':return <div className="match-list">{q.entries?.map(entry=><Select key={entry} label={entry} options={ordered(q)} value={(value as Record<string,string>)[entry]??''} onChange={v=>{
    const matches={...value as Record<string,string>}
    if(v) matches[entry]=v

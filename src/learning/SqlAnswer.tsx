@@ -6,7 +6,7 @@ import { sqlLine } from '../abapQuery'
 const modes=['classic','modern'] as const
 const labels={classic:'구문법 (Classic · 수업 기준)',modern:'신문법 (Modern · 참고)'}
 
-function CodeBlock({text,label}:{text:string;label:string}){
+export function CodeBlock({text,label,plain=false}:{text:string;label:string;plain?:boolean}){
  const [notice,setNotice]=useState('')
  async function copy(){
   try{
@@ -20,7 +20,7 @@ function CodeBlock({text,label}:{text:string;label:string}){
   <div className="code-toolbar"><strong>{label}</strong>
    <button className="button small" onClick={()=>void copy()} aria-label={label+' 복사'}><Copy size={15}/> 복사</button>
   </div>
-  <pre tabIndex={0} aria-label={label}><code>{text.split('\n').map((line,i)=><span key={i}>
+  <pre tabIndex={0} aria-label={label}><code>{plain?text:text.split('\n').map((line,i)=><span key={i}>
    {i>0&&'\n'}{sqlLine(line).map((token,j)=><span key={j} className={token.style}>{token.text}</span>)}
   </span>)}</code></pre>
   {notice&&<p className="code-copy-status" role="status">{notice}</p>}

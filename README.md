@@ -58,3 +58,7 @@ Playwright는 빌드된 앱을 `/sap-mentoring-lab/` 아래에서 제공하고 �
 ## GitHub Pages 배포
 
 GitHub 저장소의 **Settings → Pages → Build and deployment → Source**에서 **GitHub Actions**를 선택한다. `main` 브랜치에 변경이 반영되면 [Pages 워크플로](.github/workflows/pages.yml)가 테스트와 빌드를 실행하고 정적 산출물을 배포한다. **Actions → Test and deploy GitHub Pages → deploy** 또는 **Settings → Pages**에서 실제 URL을 확인할 수 있다. 기본 프로젝트 URL은 `https://skylark713.github.io/sap-mentoring-lab/`이다. Vite는 상대 경로로 자산을 생성하고 앱은 단일 페이지 경로를 사용한다.
+
+## 3주차 ABAP 종합 실습
+
+상단의 **학습 과정**에서 3주차를 선택하거나 주소에 `#week-3`을 붙이면 15개 Chapter의 67문항을 열 수 있다. 기존 2주차와 과정별 진행 기록을 각각 저장한다. 문제 구성, 원본 코드 대조 및 ABAP 구문 채점의 범위는 [3주차 구현 보고서](WEEK3_REPORT.md)에 정리되어 있다.
