@@ -16,7 +16,7 @@ async function submit(page:Page){
 test('하위 경로에서 97개 접근, 힌트, 답안, 새로고침, 다음 이동과 초기화',async({page,isMobile})=>{
  const errors:string[]=[]
  page.on('pageerror',error=>errors.push(error.message))
- await page.goto('./')
+ await page.goto('./#week-2')
  await page.getByRole('button',{name:'문제 목록 · 검색',exact:true}).click()
  await expect(page.getByText('97개 문제')).toBeVisible()
  await expect(page.locator('.question-list > button')).toHaveCount(97)
@@ -62,7 +62,7 @@ test('하위 경로에서 97개 접근, 힌트, 답안, 새로고침, 다음 이
  expect(errors).toEqual([])
 })
 test('후보 데이터 선택, SQL WASM 실행 및 오류 피드백',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q011')
  await page.getByRole('checkbox',{name:'선택지 B',exact:true}).check()
  await page.getByRole('button',{name:'채점하기'}).click()
@@ -82,7 +82,7 @@ test('후보 데이터 선택, SQL WASM 실행 및 오류 피드백',async({page
  await expect(editor).toHaveValue('')
 })
 test('관계 편집기와 DDIC 설정 검사·활성화',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q050')
  const erd=bank.find(q=>q.id==='Q050')!.solution as Design
  await expect(page.locator('.erd-card')).toHaveCount(2)
@@ -112,7 +112,7 @@ async function addMapping(page:Page,rel:Relation){
 }
 
 test('정답 모달의 기초 개념과 관계 해설을 펼친 뒤 답안으로 복귀한다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await expect(page.locator('#chapter-study')).toHaveCount(0)
  await go(page,'Q010')
  await page.getByRole('checkbox',{name:'MANDT',exact:true}).check()
@@ -137,7 +137,7 @@ test('단계형 JOIN 문제는 기존 진행 상태를 복원하고 SQL 및 집�
    Q092:{draft:'4행',attempts:1,wrong:0,hints:0,revealed:false,solved:true,assisted:false},
   }}))
  })
- await page.goto('./')
+ await page.goto('./#week-2')
  const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
  await expect(editor).toHaveValue('')
  await expect(page.getByText('직접 해결',{exact:true})).toBeVisible()
@@ -163,7 +163,7 @@ test('Q102 편집기에서 카드 번호 UNIQUE를 빼면 실패하고 다시 �
    Q102:{draft,attempts:0,wrong:0,hints:0,revealed:false,solved:false,assisted:false},
   }}))
  },design)
- await page.goto('./')
+ await page.goto('./#week-2')
  const card=page.locator('[data-entity="ZEMP_CARD"]')
  await card.getByText('고유 제약',{exact:true}).click()
  await card.getByRole('button',{name:'MANDT+CARD_NO 고유 제약 삭제'}).click()
@@ -176,7 +176,7 @@ test('Q102 편집기에서 카드 번호 UNIQUE를 빼면 실패하고 다시 �
 })
 
 test('참고 표를 함께 표시하고 설계 정답은 숨긴다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q033')
  const reference=page.getByRole('region',{name:'문제 설명 및 자료'})
  const cards=reference.locator('.data-card')
@@ -216,7 +216,7 @@ test('긴 ERD에서 채점과 문제 이동이 화면에 남고 영역의 스크
    [id]:{draft,attempts:0,wrong:0,hints:0,revealed:false,solved:false,assisted:false},
   }}))
  },{id:q.id,draft:q.solution})
- await page.goto('./')
+ await page.goto('./#week-2')
  const dock=page.getByRole('navigation',{name:'문제 이동'})
  const practice=page.getByRole('region',{name:'실습 영역'})
  const controls=practice.locator('.practice-actions')
@@ -270,7 +270,7 @@ test('이전 저장 번호를 복원하고 삭제된 완료 기록을 진도와 
    Q007:solved,Q008:solved,Q010:solved,Q013:{attempts:0,completed:true},
   }}))
  })
- await page.goto('./')
+ await page.goto('./#week-2')
  await expect(page.locator('.question-intro .qid')).toHaveText('Q001')
  await expect(page.locator('h1')).toHaveText('Primary Key의 역할')
  if(isMobile) await page.getByRole('button',{name:'챕터 메뉴'}).click()
@@ -286,7 +286,7 @@ test('이전 저장 번호를 복원하고 삭제된 완료 기록을 진도와 
 })
 
 test('SQL Ctrl+Enter를 연속 호출해도 한 번만 기록하며 값 차이를 강조한다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q092')
  const q=bank.find(q=>q.id==='Q092')!
  const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
@@ -304,7 +304,7 @@ test('SQL Ctrl+Enter를 연속 호출해도 한 번만 기록하며 값 차이�
 })
 
 test('완성된 ERD 해석과 선택지별 해설을 통해 테이블 생성 없이 판단한다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q044')
  const diagram=page.getByRole('region',{name:'주어진 ERD'})
  await expect(diagram).toContainText('ZENROLLMENT')
@@ -319,7 +319,7 @@ test('완성된 ERD 해석과 선택지별 해설을 통해 테이블 생성 없
  await expect(dialog.getByText('핵심 정리',{exact:true})).toBeVisible()
 })
 test('SQL 편집기는 밝은 테마와 현재 줄을 표시하며 필요한 자료를 우선한다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q086')
  const reference=page.getByRole('region',{name:'문제 설명 및 자료'})
  await expect(reference.getByRole('article',{name:'SBOOK 참고 테이블'})).toBeVisible()
@@ -346,7 +346,7 @@ async function expectCleared(page:Page){
  await expect(page.getByRole('button',{name:/힌트 0\/2/})).toBeVisible()
 }
 test('객관식과 다중 선택은 해설에서 초기화하고 이동·새로고침 후에도 이전 답안이 없다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  const choice=bank.find(q=>q.id==='Q072')!
  const multiple=bank.find(q=>q.id==='Q076')!
  await go(page,choice.id)
@@ -390,7 +390,7 @@ test('객관식과 다중 선택은 해설에서 초기화하고 이동·새로�
 test('SQL 해설의 구문법·신문법은 줄바꿈이 유지되고 그대로 복사해 채점된다',async({page,context})=>{
  const lesson=bank.find(q=>q.id==='Q091')!.sqlLesson!
  await context.grantPermissions(['clipboard-read','clipboard-write'])
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q091')
  const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
  for(const mode of ['classic','modern'] as const){
@@ -428,7 +428,7 @@ test('SQL 해설의 구문법·신문법은 줄바꿈이 유지되고 그대로 
 
 test('SQL 초기화는 오류·실행 결과·기대 비교를 닫고 기본 상태에서 다시 실행한다',async({page})=>{
  const q=bank.find(q=>q.id==='Q092')!
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,q.id)
  const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
  const expected=page.getByRole('region',{name:'기대 결과'})
@@ -458,7 +458,7 @@ test('SQL 초기화는 오류·실행 결과·기대 비교를 닫고 기본 상
 })
 
 test('ERD·DDIC 실습 초기화는 제공된 필드와 관계를 복원하고 검사 오류를 지운다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q050')
  const reset=page.getByRole('button',{name:'초기화',exact:true})
  const solution=bank.find(q=>q.id==='Q050')!.solution as Design
@@ -502,7 +502,7 @@ test('ERD·DDIC 실습 초기화는 제공된 필드와 관계를 복원하고 �
 })
 
 test('키·FK 및 카디널리티를 편집한 뒤 각 문제의 초기 상태로 되돌린다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  const reset=page.getByRole('button',{name:'초기화',exact:true})
  await go(page,'Q010')
  const key=page.getByRole('checkbox',{name:'MANDT',exact:true})
@@ -526,7 +526,7 @@ test('키·FK 및 카디널리티를 편집한 뒤 각 문제의 초기 상태�
 })
 
 test('검색 도움말 설정은 타이핑 없이 비교하고 선택지별 근거를 읽는다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q083')
  const practice=page.getByRole('region',{name:'실습 영역'})
  await expect(practice.getByRole('textbox')).toHaveCount(0)
@@ -559,7 +559,7 @@ async function workspaceLayout(page:Page){
  })
 }
 test('사이드바와 실습 확장 네 상태에서 작업 공간·SQL 편집기 너비가 정상이다',async({page,isMobile})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q091')
  const menu=page.getByRole('button',{name:'챕터 메뉴'})
  const sidebar=page.getByRole('navigation',{name:'학습 챕터'})
@@ -656,7 +656,7 @@ test('사이드바와 실습 확장 네 상태에서 작업 공간·SQL 편집�
 })
 
 test('간소화한 SQL 안내와 두 채점 경로를 확인한다',async({page})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  await go(page,'Q091')
  const editor=page.getByRole('textbox',{name:'ABAP SQL 코드'})
  const note=page.getByText('Ctrl + Enter로 채점할 수 있습니다.',{exact:true})
@@ -682,7 +682,7 @@ test('간소화한 SQL 안내와 두 채점 경로를 확인한다',async({page}
 })
 
 test('레이아웃 전환은 객관식·다중 선택·ERD·DDIC 답안과 채점 이력을 보존한다',async({page,isMobile})=>{
- await page.goto('./')
+ await page.goto('./#week-2')
  const menu=page.getByRole('button',{name:'챕터 메뉴'})
  const feedback=page.locator('.feedback')
  const stored=()=>page.evaluate(()=>localStorage.getItem('sap-mentoring-lab-v1'))
@@ -763,7 +763,7 @@ test('Q088 완성 문장으로 기존 답안을 복원하고 Q017 기준 예약�
     attempts:1,wrong:0,hints:0,revealed:false,solved:true,assisted:false},
   }}))
  })
- await page.goto('./')
+ await page.goto('./#week-2')
  await expect(page.locator('.question-intro .qid')).toHaveText('Q088')
  const practice=page.getByRole('region',{name:'실습 영역'})
  await expect(practice.getByRole('checkbox',{checked:true})).toHaveCount(4)

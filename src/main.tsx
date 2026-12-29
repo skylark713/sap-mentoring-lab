@@ -2,7 +2,7 @@ import { StrictMode,useEffect,useLayoutEffect,useRef,useState,type CSSProperties
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft,ArrowRight,BookOpen,Check,ChevronRight,Eye,FlaskConical,Layers3,Lightbulb,Maximize2,Menu,Minimize2,RotateCcw,Search } from 'lucide-react'
 import wasm from 'sql.js/dist/sql-wasm.wasm?url'
-import { courses, type Course } from './courses'
+import { courses, week6, type Course } from './courses'
 import { levels,type Answer,type Question } from './bank/schema'
 import { Editor,ReferencePane,SqlComparison,SqlGrid } from './editors'
 import { blank,grade,type Grade } from './grade'
@@ -170,7 +170,10 @@ function statusMatches(filter:Filter,entry?:Entry){
 }
 function App({course,changeCourse}:{course:Course;changeCourse:(id:string)=>void}){
  const {bank,chapters,storage}=course
- const [progress,setProgress]=useState(()=>storage?restoreCourse(browserStorage,storage,bank):restore(browserStorage))
+ const [progress,setProgress]=useState(()=>{
+  const saved=storage?restoreCourse(browserStorage,storage,bank):restore(browserStorage)
+  return course===week6&&!location.hash?{...saved,last:bank[0].id}:saved
+ })
  const [chapter,setChapter]=useState(0)
  const [level,setLevel]=useState('')
  const [filter,setFilter]=useState<Filter>('all')
@@ -265,6 +268,7 @@ function App({course,changeCourse}:{course:Course;changeCourse:(id:string)=>void
  </div>
 }
 function currentCourse(){
+ if(!location.hash) return week6
  return courses.find(course=>location.hash==='#'+course.id)??courses[0]
 }
 function Root(){

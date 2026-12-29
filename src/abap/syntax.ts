@@ -1,6 +1,6 @@
 // A scanner for exercise snippets. It preserves quoted content and statement
 // boundaries and never executes learner input.
-export function abapTokens(source: string): string[] | undefined {
+export function abapTokens(source: string, fieldMode=false): string[] | undefined {
  const tokens: string[] = []
  for (const line of source.split(/\r?\n/)) {
   if (line.startsWith('*')) continue
@@ -8,7 +8,8 @@ export function abapTokens(source: string): string[] | undefined {
   while (rest.length) {
    rest = rest.trimStart()
    if (!rest || rest.startsWith('"')) break
-   const match = rest.match(/^(?:'(?:[^']|'')*'|`(?:[^`]|``)*`|[A-Za-z_][\w]*(?:[-~][A-Za-z_][\w]*)*|\d+|=>|->|&&|<>|>=|<=|[\[\](),.:=<>+*/@-])/)
+   const fieldToken = fieldMode ? rest.match(/^(?:<[a-z_]\w*>(?:-[a-z_]\w*)?|[+*]=)/i) : null
+   const match = fieldToken ?? rest.match(/^(?:'(?:[^']|'')*'|`(?:[^`]|``)*`|[A-Za-z_][\w]*(?:[-~][A-Za-z_][\w]*)*|\d+|=>|->|&&|<>|>=|<=|[\[\](),.:=<>+*/@-])/)
    if (!match) return undefined
    const token = match[0]
    tokens.push(token.startsWith("'") || token.startsWith('`') ? token : token.toUpperCase())

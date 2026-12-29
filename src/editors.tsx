@@ -274,7 +274,15 @@ function DdicEditor({q,value,change}:{q:Question;value:Ddic;change:(v:Ddic)=>voi
   {issue&&<p role="status" className="editor-help">{issue}</p>}
  </>
 }
-function CodeEditor({value,starter,change,submit,abap=false}:{value:string;starter:string;change:(s:string)=>void;submit:()=>void;abap?:boolean}){
+function fieldLine(line:string){
+ const parts=line.split(/(^\*.*|".*|'(?:[^']|'')*'|<\w+>(?:-\w+)?|\b(?:FIELD-SYMBOLS|TYPE|ANY|LIKE|LINE|OF|ASSIGN|COMPONENT|STRUCTURE|TO|IF|IS|ASSIGNED|ENDIF|LOOP|AT|INTO|ASSIGNING|ENDLOOP|MODIFY|FROM|READ|TABLE|INDEX|WRITE|SY-SUBRC|SY-TABIX)\b|&&|\b\d+\b)/gi)
+ return parts.map((part,i)=>{
+  const style=i%2===0?'':/^[*"]/.test(part)?'comment':/^[<']/.test(part)?'literal':/^\d/.test(part)?'number':'keyword'
+  return <span key={i} className={style}>{part}</span>
+ })
+}
+
+function CodeEditor({value,starter,change,submit,abap=false,field=false}:{field?:boolean;value:string;starter:string;change:(s:string)=>void;submit:()=>void;abap?:boolean}){
  const shortcutId=useId()
  const language=abap?'ABAP':'ABAP SQL'
  const input=useRef<HTMLTextAreaElement>(null)
@@ -305,7 +313,7 @@ function CodeEditor({value,starter,change,submit,abap=false}:{value:string;start
     <div className="line-nums" ref={numbers} aria-hidden="true">{lines.map((_,i)=><div className={i===line?'current-line':undefined} key={i}>{i+1}</div>)}</div>
     <div className="code-area">
      <pre aria-hidden="true" ref={highlight}>{lines.map((text,i)=><span className={'code-line'+(i===line?' current-line':'')} key={i}>
-      {abap?text:sqlLine(text).map((token,j)=><span className={token.style} key={j}>{token.text}</span>)}{'\u200b'}
+      {field?fieldLine(text):abap?text:sqlLine(text).map((token,j)=><span className={token.style} key={j}>{token.text}</span>)}{'\u200b'}
      </span>)}</pre>
      <textarea ref={input} aria-label={language+" 코드"} aria-describedby={shortcutId} placeholder={abap?undefined:"SELECT ..."} spellCheck={false} wrap="off" value={value} onKeyDown={keys} onSelect={e=>updateLine(e.currentTarget)} onChange={e=>{change(e.target.value);updateLine(e.currentTarget)}} onScroll={e=>{if(highlight.current){highlight.current.scrollTop=e.currentTarget.scrollTop;highlight.current.scrollLeft=e.currentTarget.scrollLeft}if(numbers.current)numbers.current.scrollTop=e.currentTarget.scrollTop}}/>
     </div>
@@ -323,7 +331,7 @@ export function Editor({q,value,change,submit}:{q:Question;value:Answer;change:(
   case 'fk':return <RelationEditor names={q.tables} value={value as Relation} change={change} showCheckField={Boolean((q.solution as Relation).checkField)}/>
   case 'erd':return <ErdEditor q={q} value={value as Design} change={change}/>
   case 'ddic':return <DdicEditor q={q} value={value as Ddic} change={change}/>
-  case 'abap':case 'sql':return <CodeEditor abap={q.kind==='abap'} value={value as string} starter={(q.starter as string|undefined)??''} change={change} submit={submit}/>
+  case 'abap':case 'sql':return <CodeEditor field={q.id.startsWith('F')} abap={q.kind==='abap'} value={value as string} starter={(q.starter as string|undefined)??''} change={change} submit={submit}/>
   case 'match':return <div className="match-list">{q.entries?.map(entry=><Select key={entry} label={entry} options={ordered(q)} value={(value as Record<string,string>)[entry]??''} onChange={v=>{
    const matches={...value as Record<string,string>}
    if(v) matches[entry]=v
