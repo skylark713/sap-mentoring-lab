@@ -1,12 +1,12 @@
 import { useId,useState,type KeyboardEvent } from 'react'
 import { Copy } from 'lucide-react'
 import type { SqlLesson } from '../bank/schema'
-import { sqlLine } from '../abapQuery'
+import { CodeLine } from '../CodeView'
 
 const modes=['classic','modern'] as const
 const labels={classic:'구문법 (Classic · 수업 기준)',modern:'신문법 (Modern · 참고)'}
 
-export function CodeBlock({text,label,plain=false}:{text:string;label:string;plain?:boolean}){
+export function CodeBlock({text,label,abap=false}:{text:string;label:string;abap?:boolean}){
  const [notice,setNotice]=useState('')
  async function copy(){
   try{
@@ -20,8 +20,8 @@ export function CodeBlock({text,label,plain=false}:{text:string;label:string;pla
   <div className="code-toolbar"><strong>{label}</strong>
    <button className="button small" onClick={()=>void copy()} aria-label={label+' 복사'}><Copy size={15}/> 복사</button>
   </div>
-  <pre tabIndex={0} aria-label={label}><code>{plain?text:text.split('\n').map((line,i)=><span key={i}>
-   {i>0&&'\n'}{sqlLine(line).map((token,j)=><span key={j} className={token.style}>{token.text}</span>)}
+  <pre tabIndex={0} aria-label={label}><code>{text.split('\n').map((line,i)=><span key={i}>
+   {i>0&&'\n'}<CodeLine line={line} abap={abap}/>
   </span>)}</code></pre>
   {notice&&<p className="code-copy-status" role="status">{notice}</p>}
  </div>
@@ -50,7 +50,7 @@ export function SqlAnswer({lesson}:{lesson:SqlLesson}){
    {mode==='classic'?<details className="review-concept">
     <summary>내부 테이블 gt_result 선언</summary>
     <p>ABAP 프로그램에서는 SELECT 앞에 선언합니다. 이 실습의 SQL 편집기에는 SELECT만 붙여넣으세요.</p>
-    <CodeBlock text={lesson.declarations} label="내부 테이블 선언"/>
+    <CodeBlock text={lesson.declarations} label="내부 테이블 선언" abap/>
    </details>:<p>쉼표와 <code>@</code>는 ABAP 7.40 SP05부터, 마지막 <code>INTO TABLE</code>과 <code>@DATA(...)</code>는 7.40 SP08부터 지원합니다. <code>@DATA(gt_result)</code>는 결과로부터 내부 테이블의 행 타입을 정합니다.</p>}
    {lesson.note&&<p className="editor-help">{lesson.note}</p>}
   </div>

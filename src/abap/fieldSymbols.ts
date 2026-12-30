@@ -35,28 +35,33 @@ function exercise(n:number, title:string, sourceCode:string, context:string, tas
 const num='DATA gv_num TYPE i VALUE 10.'
 const symbol='FIELD-SYMBOLS <fs_num> TYPE i.'
 const bind='ASSIGN gv_num TO <fs_num>.'
-const linked=[num,symbol,bind].join('\n')
+const linked=[num,symbol,'',bind].join('\n')
 const student=`TYPES: BEGIN OF ts_student,
-         name TYPE string,
+         name  TYPE string,
          score TYPE i,
        END OF ts_student.
+
 DATA gs_student TYPE ts_student.
-gs_student-name = 'LEE'.
+
+gs_student-name  = 'LEE'.
 gs_student-score = 70.`
 const bindStudent=`FIELD-SYMBOLS <fs_student> TYPE ts_student.
 ASSIGN gs_student TO <fs_student>.`
 
-const prices=`TYPES: BEGIN OF ts_item,
-         id TYPE i,
+const priceTable=`TYPES: BEGIN OF ts_item,
+         id    TYPE i,
          price TYPE i,
        END OF ts_item.
-DATA gt_data TYPE STANDARD TABLE OF ts_item WITH NON-UNIQUE KEY id.
-DATA gs_data LIKE LINE OF gt_data.
-${[800,1000,1500].map((price,i)=>`gs_data-id = ${i+1}.
+
+DATA gt_data TYPE STANDARD TABLE OF ts_item
+             WITH NON-UNIQUE KEY id.
+DATA gs_data LIKE LINE OF gt_data.`
+const priceRows=[800,1000,1500].map((price,i)=>`gs_data-id    = ${i+1}.
 gs_data-price = ${price}.
-APPEND gs_data TO gt_data.`).join('\n')}`
+APPEND gs_data TO gt_data.`).join('\n\n')
 const row='FIELD-SYMBOLS <fs_data> LIKE LINE OF gt_data.'
-const items=prices+'\n'+row
+const prices=[priceTable,priceRows].join('\n\n')
+const items=[priceTable,row,'* 상품별 초기 가격\n'+priceRows].join('\n\n')
 const copyLoop=`LOOP AT gt_data INTO gs_data.
   gs_data-price = gs_data-price * 2.
   MODIFY gt_data FROM gs_data.
@@ -76,8 +81,10 @@ const profile=`DATA: BEGIN OF gs_data,
         name TYPE string VALUE 'LEE',
         city TYPE string VALUE 'SEOUL',
       END OF gs_data.
+
 DATA pv_value TYPE string VALUE 'KIM'.
 DATA gv_fname TYPE string.
+
 ${any}`
 const update=(assign=dynamic)=>`${assign}
 ${safe}
@@ -90,15 +97,22 @@ const months=Array.from({length:12},(_,i)=>'mon'+String(i+1).padStart(2,'0')+' T
 const dates=`DATA: BEGIN OF gs_output,
         ${months.join(',\n        ')},
       END OF gs_output.
+
 DATA: BEGIN OF gs_data,
         fldate TYPE d,
       END OF gs_data.
 DATA gt_data LIKE STANDARD TABLE OF gs_data.
+
 DATA gv_fname TYPE string.
+
 ${any}
+
+* 예약일 입력 (같은 달의 예약 포함)
 ${['20260103','20260312','20260124','20261201'].map(date=>`gs_data-fldate = '${date}'.
-APPEND gs_data TO gt_data.`).join('\n')}
-" YYYYMMDD에서 +4(2)는 앞의 4자리를 건너뛰고 월 두 자리를 읽습니다.`
+APPEND gs_data TO gt_data.`).join('\n\n')}
+
+* YYYYMMDD에서 +4(2)는 앞의 4자리를
+* 건너뛰고 월 두 자리를 읽습니다.`
 const countMonths=`LOOP AT gt_data INTO gs_data.
   gv_fname = 'GS_OUTPUT-MON' && gs_data-fldate+4(2).
   ${dynamic}
@@ -110,21 +124,27 @@ ENDLOOP.`
 const ranks=[1,2,3,4,5]
 const fields=[['ID','customid'],['NAME','name'],['DAYS','days']]
 const customers=`DATA: BEGIN OF gs_top5,
-        ${ranks.map(i=>`id${i} TYPE i, name${i} TYPE string, days${i} TYPE i`).join(',\n        ')},
+        ${ranks.map(i=>`id${i} TYPE i,\n        name${i} TYPE string,\n        days${i} TYPE i`).join(',\n\n        ')},
       END OF gs_top5.
+
 DATA: BEGIN OF gs_data,
         customid TYPE i,
-        name TYPE string,
-        days TYPE i,
+        name     TYPE string,
+        days     TYPE i,
       END OF gs_data.
 DATA gt_data LIKE STANDARD TABLE OF gs_data.
+
 DATA gv_num2 TYPE n LENGTH 1.
 DATA gv_fname TYPE string.
+
 ${any}
+
+* 고객별 이용 일수
 ${['KIM','LEE','PARK','CHOI','HAN','OH'].map((name,i)=>`gs_data-customid = ${101+i}.
-gs_data-name = '${name}'.
-gs_data-days = ${30-i*4}.
-APPEND gs_data TO gt_data.`).join('\n')}
+gs_data-name     = '${name}'.
+gs_data-days     = ${30-i*4}.
+APPEND gs_data TO gt_data.`).join('\n\n')}
+
 SORT gt_data BY days DESCENDING.`
 const placeTop=`LOOP AT gt_data INTO gs_data TO 5.
   gv_num2 = sy-tabix.
@@ -149,7 +169,7 @@ export const fieldQuestions:Question<'abap'>[]=[
  ['등호로 값을 복사하면 두 값이 따로 남습니다. 여기서는 원본을 가리켜야 합니다.','ASSIGN 뒤에 원본, TO 뒤에 별명을 쓰고 WRITE로 별명을 출력하세요.'],
  bind+'\nWRITE <fs_num>.','ASSIGN은 10을 복사하지 않습니다. WRITE가 별명을 따라가서 그때의 gv_num 값을 읽습니다.',
  'WRITE gv_num.',[bind+'\nWRITE / <fs_num>.']),
- exercise(3,'복사본과 원본 비교하기',num+'\nDATA gv_copy TYPE i.\n'+symbol+'\ngv_copy = gv_num.',
+ exercise(3,'복사본과 원본 비교하기',num+'\nDATA gv_copy TYPE i.\n'+symbol+'\n\ngv_copy = gv_num.',
  'gv_copy에 10을 복사했습니다. 원본만 바꾸면 복사본은 어떻게 될까요?',
  'gv_num에 <fs_num>을 연결하고 별명으로 100을 대입하세요. 결과는 gv_num = 100, gv_copy = 10입니다.',
  ['이미 만든 복사본에는 다시 대입할 필요가 없습니다.','ASSIGN으로 원본에 연결한 뒤 등호 왼쪽에 <fs_num>을 두세요.'],
@@ -163,6 +183,7 @@ ${symbol}`,
  ['한 번에 한 대상만 가리킵니다. 첫 번째 값을 쓴 뒤 대상을 바꾸세요.','각 변수마다 ASSIGN과 별명을 통한 대입을 한 쌍으로 작성하세요.'],
  `ASSIGN gv_num1 TO <fs_num>.
 <fs_num> = 100.
+
 ASSIGN gv_num2 TO <fs_num>.
 <fs_num> = 200.`,'두 번째 연결은 별명이 가리키는 곳만 바꿉니다. 첫 번째 변수에는 100이 그대로 남습니다.',
  'ASSIGN gv_num1 TO <fs_num>. <fs_num> = 100. <fs_num> = 200.'),
@@ -178,13 +199,13 @@ ASSIGN gv_num2 TO <fs_num>.
  ['타입 이름은 설계도이고 변수 이름은 실제 학생 한 명입니다.','TYPE 뒤에는 ts_student를, ASSIGN 뒤에는 gs_student를 쓰세요.'],
  bindStudent,'구조체 전체를 연결해 두면 같은 별명으로 이름과 점수 모두에 접근할 수 있습니다.',
  'FIELD-SYMBOLS <fs_student> TYPE ts_student.',[bindStudent.replace('TYPE ts_student','LIKE gs_student')]),
- exercise(7,'별명으로 이름과 점수 변경하기',student+'\n'+bindStudent,
+ exercise(7,'별명으로 이름과 점수 변경하기',student+'\n\n'+bindStudent,
  '별명이 가리키는 학생의 정보는 현재 LEE, 70점입니다.',
  '별명을 통해 이름을 KIM으로, 점수를 90으로 변경하세요. gs_student에 두 값이 반영되어야 합니다.',
  ['구조체에서 열을 고르듯 별명 뒤에 하이픈과 필드명을 붙입니다.','<fs_student>-name에는 따옴표로 감싼 문자, score에는 숫자를 대입하세요.'],
- "<fs_student>-name = 'KIM'.\n<fs_student>-score = 90.",
+ "<fs_student>-name  = 'KIM'.\n<fs_student>-score = 90.",
  '별명 뒤의 필드명은 원본에서 바꿀 위치를 고릅니다. 다른 곳에 다시 복사할 필요가 없습니다.',
- "gs_student-name = 'KIM'. gs_student-score = 90.",["<fs_student>-score = 90. <fs_student>-name = 'KIM'."]),
+ "gs_student-name = 'KIM'. gs_student-score = 90.",["<fs_student>-score = 90.\n<fs_student>-name = 'KIM'."]),
  exercise(8,'내부 테이블의 한 행 타입 선언하기',prices,
  '상품 목록 전체가 아니라 한 상품의 번호와 가격을 함께 다룰 준비를 합니다.',
  'LIKE LINE OF로 gt_data 한 행과 같은 타입의 <fs_data>를 선언하세요.',
@@ -220,7 +241,7 @@ ${safe}
   <fs_data>-price = 500.
 ENDIF.`,'INTO는 한 행을 복사하고 ASSIGNING은 원본 행에 연결합니다. 조회가 실패하면 가격을 쓰지 않습니다.',
  'READ TABLE gt_data ASSIGNING <fs_data> INDEX 1. <fs_data>-price = 500.'),
- exercise(13,'TYPE ANY와 문자열로 변수 찾기',[num,names,"gv_fname = 'GV_NUM'."].join('\n'),
+ exercise(13,'TYPE ANY와 문자열로 변수 찾기',[num,names,"","gv_fname = 'GV_NUM'."].join('\n'),
  '이번에는 연결할 변수의 이름이 문자열에 들어 있습니다. 이름으로 대상을 찾는 작업은 실패할 수도 있습니다.',
  'TYPE ANY로 <fs_comp>를 선언하고 gv_fname 속 이름으로 동적 연결을 시도하세요. 성공할 때만 별명에 pv_value를 넣어 gv_num을 99로 바꾸세요.',
  ['TYPE ANY는 대상의 구체적인 타입을 미리 고정하지 않습니다.','ASSIGN에서 이름을 담은 변수를 괄호로 감싸세요. 바로 이어 IF sy-subrc = 0으로 대입을 보호하세요.'],
@@ -232,6 +253,7 @@ DATA gv_num2 TYPE i VALUE 20.
 DATA gv_num3 TYPE i VALUE 30.
 DATA gv_index TYPE c LENGTH 1 VALUE '2'.
 ${names}
+
 ${any}`,
  'gv_index에는 공백 없이 문자 한 자리만 들어 있습니다.',
  '&&로 GV_NUM과 gv_index를 이어 gv_fname에 저장하세요. 동적 연결 성공 시에만 pv_value를 쓰세요. 세 값은 10, 99, 30이 됩니다.',
@@ -244,7 +266,7 @@ ${any}`,
  ['완성될 경로는 GS_DATA-NAME입니다. 하이픈도 문자열의 일부입니다.','전체 경로를 만든 뒤 ASSIGN (gv_fname)을 사용하고 sy-subrc를 확인하세요.'],
  byField+'\n'+update(),'전체 경로가 이름 칸을 가리키므로 도시는 그대로 남습니다. '+safety,
  "gv_fname = 'GS_DATA' && gv_field.\n"+update()),
- exercise(16,'ASSIGN COMPONENT로 필드 선택하기',profile+"\ngv_fname = 'NAME'.",
+ exercise(16,'ASSIGN COMPONENT로 필드 선택하기',profile+"\n\ngv_fname = 'NAME'.",
  '구조체는 gs_data로 정해져 있고 필드명만 달라집니다.',
  'ASSIGN COMPONENT로 gv_fname이 지정한 칸에 연결하고 성공한 경우에만 pv_value를 쓰세요. 이름만 KIM으로 바뀝니다.',
  ['전체 경로를 조립하지 않아도 구조체 안에서 NAME을 찾을 수 있습니다.','COMPONENT 뒤에 필드명 변수, OF STRUCTURE 뒤에 구조체, TO 뒤에 별명을 놓고 sy-subrc를 검사하세요.'],

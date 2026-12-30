@@ -1,10 +1,12 @@
+import { CodeLine,SourceCode } from './CodeView'
+import { indent,newline } from './abap/indent'
 import { useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type ReactNode } from 'react'
 import { ArrowDown,ArrowUp,Copy,Database,GitBranch,Maximize2,Plus,RotateCcw,Trash2 } from 'lucide-react'
 import { tables,type Row } from './models'
 import { cards,type Answer,type Ddic,type Design,type Entity,type Question,type Relation } from './bank/schema'
 import { settings } from './bank/ch07'
 import { checkDdic } from './grade'
-import { sqlLine,type Grid,type GridDifference } from './sql'
+import { type Grid,type GridDifference } from './sql'
 import { Modal } from './Modal'
 import { DesignDiagram } from './DesignDiagram'
 
@@ -69,7 +71,7 @@ export function ReferencePane({q,expected,comparison,revealResult=false}:{q:Ques
  const references=q.tables.flatMap(child=>tables[child].refs.filter(ref=>q.tables.includes(ref.parent)).map(ref=>({child,...ref})))
  return <div className="reference-data">
   {q.tables.some(name=>tables[name].model==='A')&&<p className="data-scope">항공 예약 표는 SAP Flight Model의 테이블 이름을 사용한 교육용 데이터입니다. 실습에 필요한 필드와 행만 제공합니다.</p>}
-  {q.sourceCode&&<section className="data-card"><h3>제공 코드</h3><pre className="abap-snippet"><code>{q.sourceCode}</code></pre></section>}
+  {q.sourceCode&&<SourceCode text={q.sourceCode}/>}
   {q.sample&&<section className="data-card"><h3>실습 데이터</h3><SqlGrid grid={{columns:q.sample.columns,values:q.sample.rows}}/></section>}
   {q.givenDesign&&<section className="data-card" aria-label="주어진 ERD"><h3>주어진 ERD</h3><DesignDiagram design={q.givenDesign}/></section>}
   {visible.map(dataCard)}
@@ -274,15 +276,7 @@ function DdicEditor({q,value,change}:{q:Question;value:Ddic;change:(v:Ddic)=>voi
   {issue&&<p role="status" className="editor-help">{issue}</p>}
  </>
 }
-function fieldLine(line:string){
- const parts=line.split(/(^\*.*|".*|'(?:[^']|'')*'|<\w+>(?:-\w+)?|\b(?:FIELD-SYMBOLS|TYPE|ANY|LIKE|LINE|OF|ASSIGN|COMPONENT|STRUCTURE|TO|IF|IS|ASSIGNED|ENDIF|LOOP|AT|INTO|ASSIGNING|ENDLOOP|MODIFY|FROM|READ|TABLE|INDEX|WRITE|SY-SUBRC|SY-TABIX)\b|&&|\b\d+\b)/gi)
- return parts.map((part,i)=>{
-  const style=i%2===0?'':/^[*"]/.test(part)?'comment':/^[<']/.test(part)?'literal':/^\d/.test(part)?'number':'keyword'
-  return <span key={i} className={style}>{part}</span>
- })
-}
-
-function CodeEditor({value,starter,change,submit,abap=false,field=false}:{field?:boolean;value:string;starter:string;change:(s:string)=>void;submit:()=>void;abap?:boolean}){
+function CodeEditor({value,starter,change,submit,abap=false}:{value:string;starter:string;change:(s:string)=>void;submit:()=>void;abap?:boolean}){
  const shortcutId=useId()
  const language=abap?'ABAP':'ABAP SQL'
  const input=useRef<HTMLTextAreaElement>(null)
@@ -290,18 +284,54 @@ function CodeEditor({value,starter,change,submit,abap=false,field=false}:{field?
  const numbers=useRef<HTMLDivElement>(null)
  const [copied,setCopied]=useState('')
  const [line,setLine]=useState(0)
+ const releaseTab=useRef(false)
+ // Native scrollbars may occupy space on either axis. Match the text viewport
+ // rather than the outer box so the last line stays aligned on Windows too.
+ useLayoutEffect(()=>{
+  const node=input.current!,pre=highlight.current!,gutter=numbers.current!
+  function sync(){
+   pre.scrollTop=gutter.scrollTop=node.scrollTop
+   pre.scrollLeft=node.scrollLeft
+  }
+  const observer=new ResizeObserver(()=>{
+   pre.style.height=gutter.style.height=node.clientHeight+'px'
+   pre.style.width=node.clientWidth+'px'
+   sync()
+  })
+  observer.observe(node)
+  node.addEventListener('scroll',sync)
+  return ()=>{observer.disconnect();node.removeEventListener('scroll',sync)}
+ },[])
  const lines=value.split('\n')
  function updateLine(node:HTMLTextAreaElement){setLine(node.value.slice(0,node.selectionStart).split('\n').length-1)}
- function insert(text:string,start:number,end:number){
-  change(value.slice(0,start)+text+value.slice(end))
-  requestAnimationFrame(()=>{if(input.current){input.current.setSelectionRange(start+text.length,start+text.length);updateLine(input.current)}})
+ // Native insertText keeps the edit in the textarea's undo history.
+ function insert(node:HTMLTextAreaElement,from:number,to:number,text:string,start:number,end=start){
+  if(value.slice(from,to)===text) return
+  node.setSelectionRange(from,to)
+  if(!document.execCommand?.('insertText',false,text)){
+   node.setRangeText(text,from,to,'end')
+   change(node.value)
+  }
+  node.setSelectionRange(start,end)
+  updateLine(node)
  }
  function keys(e:KeyboardEvent<HTMLTextAreaElement>){
   if(e.nativeEvent.isComposing) return
+  const leave=releaseTab.current
+  releaseTab.current=e.key==='Escape'
+  if(leave&&e.key==='Tab') return
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();if(!e.repeat&&!e.shiftKey&&!e.altKey) submit();return}
   const {selectionStart:start,selectionEnd:end}=e.currentTarget
-  if(e.key==='Tab'&&!e.shiftKey&&start===end&&value.slice(value.lastIndexOf('\n',start-1)+1,start).trim()===''){e.preventDefault();insert('  ',start,end)}
-  if(e.key==='Enter'){e.preventDefault();const previous=value.slice(0,start).split('\n').at(-1)??'';insert('\n'+(previous.match(/^\s*/)?.[0]??''),start,end)}
+  if(e.key==='Tab'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+   e.preventDefault()
+   const edit=indent(value,start,end,e.shiftKey)
+   insert(e.currentTarget,edit.from,edit.to,edit.text,edit.start,edit.end)
+  }
+  if(e.key==='Enter'){
+   e.preventDefault()
+   const text=newline(value.slice(0,start).split('\n').at(-1)??'',abap)
+   insert(e.currentTarget,start,end,text,start+text.length)
+  }
  }
  return <>
   <div className="code-shell">
@@ -313,13 +343,13 @@ function CodeEditor({value,starter,change,submit,abap=false,field=false}:{field?
     <div className="line-nums" ref={numbers} aria-hidden="true">{lines.map((_,i)=><div className={i===line?'current-line':undefined} key={i}>{i+1}</div>)}</div>
     <div className="code-area">
      <pre aria-hidden="true" ref={highlight}>{lines.map((text,i)=><span className={'code-line'+(i===line?' current-line':'')} key={i}>
-      {field?fieldLine(text):abap?text:sqlLine(text).map((token,j)=><span className={token.style} key={j}>{token.text}</span>)}{'\u200b'}
+      <CodeLine abap={abap} line={text}/>{'\u200b'}
      </span>)}</pre>
-     <textarea ref={input} aria-label={language+" 코드"} aria-describedby={shortcutId} placeholder={abap?undefined:"SELECT ..."} spellCheck={false} wrap="off" value={value} onKeyDown={keys} onSelect={e=>updateLine(e.currentTarget)} onChange={e=>{change(e.target.value);updateLine(e.currentTarget)}} onScroll={e=>{if(highlight.current){highlight.current.scrollTop=e.currentTarget.scrollTop;highlight.current.scrollLeft=e.currentTarget.scrollLeft}if(numbers.current)numbers.current.scrollTop=e.currentTarget.scrollTop}}/>
+     <textarea ref={input} aria-label={language+" 코드"} aria-describedby={shortcutId} placeholder={abap?undefined:"SELECT ..."} spellCheck={false} wrap="off" value={value} onKeyDown={keys} onSelect={e=>updateLine(e.currentTarget)} onChange={e=>{change(e.target.value);updateLine(e.currentTarget)}}/>
     </div>
    </div>
   </div>
-  <p id={shortcutId} className="sql-shortcut">Ctrl + Enter로 채점할 수 있습니다.</p>
+  <p id={shortcutId} className="sql-shortcut">{abap?'Tab 들여쓰기 · Esc 후 Tab 이동 · Ctrl + Enter 채점':'Ctrl + Enter로 채점할 수 있습니다.'}</p>
   {copied&&<p role="status" className="editor-help">{copied}</p>}
  </>
 }
@@ -331,7 +361,7 @@ export function Editor({q,value,change,submit}:{q:Question;value:Answer;change:(
   case 'fk':return <RelationEditor names={q.tables} value={value as Relation} change={change} showCheckField={Boolean((q.solution as Relation).checkField)}/>
   case 'erd':return <ErdEditor q={q} value={value as Design} change={change}/>
   case 'ddic':return <DdicEditor q={q} value={value as Ddic} change={change}/>
-  case 'abap':case 'sql':return <CodeEditor field={q.id.startsWith('F')} abap={q.kind==='abap'} value={value as string} starter={(q.starter as string|undefined)??''} change={change} submit={submit}/>
+  case 'abap':case 'sql':return <CodeEditor abap={q.kind==='abap'} value={value as string} starter={(q.starter as string|undefined)??''} change={change} submit={submit}/>
   case 'match':return <div className="match-list">{q.entries?.map(entry=><Select key={entry} label={entry} options={ordered(q)} value={(value as Record<string,string>)[entry]??''} onChange={v=>{
    const matches={...value as Record<string,string>}
    if(v) matches[entry]=v
