@@ -1,3 +1,4 @@
+import { fieldForm } from './abap/fieldForm'
 import { abapForm, abapTokens } from './abap/syntax'
 import { primary,tables,type Row } from './models'
 import { cards,type Answer,type Design,type Ddic,type Question,type Relation } from './bank/schema'
@@ -102,13 +103,16 @@ export function blank(q:Question):Answer {
 export async function grade(q:Question,answer:Answer,execute?:SqlEngine):Promise<Grade>{
  if(json(answer)===json(blank(q))) return result('empty','답안을 입력하거나 실습 데이터를 수정하세요.')
  if(q.kind==='abap'){
-  const tokens=abapTokens(String(answer))
+  const field=q.id.startsWith('F')
+  const tokens=abapTokens(String(answer),field)
   if(!tokens) return result('unsupported','이 실습의 구문 검증에서 처리할 수 없는 문자 또는 닫히지 않은 문자열이 있습니다.')
   if(!tokens.length) return result('empty','실행문을 입력하세요.')
-  const form=abapForm(tokens)
-  if([q.solution,...q.alternatives??[]].some(code=>abapForm(abapTokens(String(code))!)===form)) return correct()
+  const normalize=field?fieldForm:abapForm
+  const form=normalize(tokens)
+  if([q.solution,...q.alternatives??[]].some(code=>normalize(abapTokens(String(code),field)!)===form)) return correct()
   if(tokens.at(-1)!=='.'||tokens.some((token,i)=>token==='.'&&tokens[i-1]==='.'))
    return result('wrong','ABAP 문장의 마침표를 확인하세요.')
+  if(field) return result('wrong',q.error)
   const known=new Set([q.solution,q.wrong,...q.alternatives??[]].flatMap(code=>abapTokens(String(code))??[]))
   if(tokens.some(token=>/^[A-Z_]/.test(token)&&!known.has(token)))
    return result('unsupported','이 실습에서 확인할 수 없는 식별자 또는 구문이 있습니다. '+q.error)
