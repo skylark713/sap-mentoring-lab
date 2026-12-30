@@ -98,7 +98,7 @@ export function AnswerReview({q,expected}:{q:Question;expected?:Grid}){
  if(q.curriculum) return <div className="modal-content answer-reasoning">
   <h3>{q.displayId} · {q.title}</h3>
   <section aria-label="정답"><h3>정답</h3>{q.kind==='abap'
-   ?<><CodeBlock text={String(q.solution)} label="ABAP 예제 답안" plain/>{q.alternatives?.map(code=><details key={String(code)}><summary>대체 풀이</summary><CodeBlock text={String(code)} label="ABAP 대체 답안" plain/></details>)}</>
+   ?<><CodeBlock text={String(q.solution)} label="ABAP 예제 답안" abap/>{q.alternatives?.map(code=><details key={String(code)}><summary>대체 풀이</summary><CodeBlock text={String(code)} label="ABAP 대체 답안" abap/></details>)}</>
    :<Solution q={q}/>}</section>
   <section aria-label="풀이 설명"><h3>문제 해결 과정</h3><ExplanationText text={q.explanation}/></section>
   <section><h3>자주 하는 실수</h3><p>{q.error}</p></section>

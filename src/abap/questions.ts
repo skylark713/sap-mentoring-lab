@@ -111,7 +111,7 @@ const questions:Question[] = [
   'DATA: gt_output TYPE TABLE OF yssawon_f00, gs_output LIKE LINE OF gt_output.',
   'DATA gt_output TYPE STANDARD TABLE OF yssawon_f00 WITH DEFAULT KEY.\nDATA gs_output TYPE yssawon_f00.',
  ]),
- code(2,['005','조회 구조로 내부 테이블 선언','GS_DATA는 고객 ID와 비행일을 담도록 선언했습니다.','GS_DATA와 같은 행 구조의 GT_DATA를 선언하세요.',['GS_DATA는 타입 이름이 아니라 데이터 객체입니다.','한 구조를 행으로 사용하는 테이블을 선언합니다.'],'LIKE TABLE OF는 기존 데이터 객체의 타입을 새로운 내부 테이블의 행 타입으로 사용합니다.'],'DATA gt_data LIKE TABLE OF gs_data.','DATA gt_data LIKE gs_data.','조회 결과 여러 행을 담을 테이블이 필요합니다.',{sourceCode:'DATA: BEGIN OF gs_data,\n        id TYPE scustom-id,\n        fldate TYPE sbook-fldate,\n      END OF gs_data.'}),
+ code(2,['005','조회 구조로 내부 테이블 선언','GS_DATA는 고객 ID와 비행일을 담도록 선언했습니다.','GS_DATA와 같은 행 구조의 GT_DATA를 선언하세요.',['GS_DATA는 타입 이름이 아니라 데이터 객체입니다.','한 구조를 행으로 사용하는 테이블을 선언합니다.'],'LIKE TABLE OF는 기존 데이터 객체의 타입을 새로운 내부 테이블의 행 타입으로 사용합니다.'],'DATA gt_data LIKE TABLE OF gs_data.','DATA gt_data LIKE gs_data.','조회 결과 여러 행을 담을 테이블이 필요합니다.',{sourceCode:'DATA: BEGIN OF gs_data,\n        id     TYPE scustom-id,\n        fldate TYPE sbook-fldate,\n      END OF gs_data.'}),
  code(2,['006','로컬 구조 타입 만들기','고객 ID는 SCUSTOM-ID, 이름은 SCUSTOM-NAME과 같은 타입이어야 합니다.','TS_CUSTOMER 로컬 구조 타입을 정의하세요. 필드 순서는 ID, NAME입니다.',['먼저 타입을 만들고 이후에 변수를 선언할 수 있습니다.','BEGIN OF와 END OF의 이름은 같습니다.'],'TYPES로 정의한 구조는 값이 없는 타입입니다. DATA 선언에서 이 타입을 재사용할 수 있습니다.'],'TYPES: BEGIN OF ts_customer, id TYPE scustom-id, name TYPE scustom-name, END OF ts_customer.','DATA: BEGIN OF ts_customer, id TYPE scustom-id, name TYPE scustom-name, END OF ts_customer.','현재 요구사항은 값을 저장하는 구조 변수가 아니라 로컬 타입 정의입니다.'),
  code(3,['007','사원번호 범위 입력','GS_OUTPUT-PERNR은 사원번호와 동일한 타입입니다.','여러 사원번호나 범위를 받을 SO_PERNR를 선언하세요.',['결과는 단일 값 대신 조건 테이블이 됩니다.','타입을 참조할 기존 필드가 제공되어 있습니다.'],'SELECT-OPTIONS는 SIGN, OPTION, LOW, HIGH로 구성된 조건 테이블을 만듭니다.'],'SELECT-OPTIONS so_pernr FOR gs_output-pernr.','PARAMETERS so_pernr TYPE gs_output-pernr.','여러 조건을 받을 입력과 단일 값 입력을 구분하세요.'),
  code(3,['008','이름 입력 필드 하나 만들기','SCUSTOM-NAME은 고객명 필드입니다.','고객명 단일 입력 PA_NAME을 선언하세요.',['LOW/HIGH가 필요한지 확인하세요.','DDIC 필드 타입을 직접 참조하세요.'],'PARAMETERS는 단일 값을 받습니다. 이후 이 값을 문자열 검색 패턴으로 가공합니다.'],'PARAMETERS pa_name TYPE scustom-name.','SELECT-OPTIONS pa_name FOR gs_output-name.','고객명은 조건 테이블이 아닌 한 입력값입니다.'),
@@ -122,7 +122,7 @@ const questions:Question[] = [
  code(4,['013','선택한 성별 조건 한 행 추가','여성 버튼 처리 분기입니다. RS_GESCH와 RT_GESCH는 초기 상태입니다. 여성 코드는 2입니다.','여성만 포함하도록 작업 행을 구성해 테이블에 추가하세요.',['포함 조건과 단일 값 비교를 조합합니다.','필드에 값을 채운 뒤 실제 테이블에 전달해야 합니다.'],'I/EQ/2는 2와 일치하는 값을 포함합니다. APPEND 뒤에 SELECT가 조건을 볼 수 있습니다.'],genderRow('2'),genderRow('1'),'LOW에 여성 코드를 넣고 작업 행 전체를 RT_GESCH에 추가하세요.'),
  choose(4,['014','빈 Range의 의미','전체 성별에서 RT_GESCH는 비어 있고 WHERE에 GESCH IN RT_GESCH를 사용합니다.','성별 조건은 어떤 결과를 만들까요?',['ABAP SQL의 Range 조건을 생각하세요.','나머지 WHERE 조건은 유지됩니다.'],'빈 Range의 IN 조건은 참입니다. 다른 조건을 만족하는 모든 성별을 조회합니다.'],'성별로 제한하지 않는다.',['어느 성별도 조회하지 않는다.','초기값인 성별만 조회한다.'],'빈 IN Range와 초기값 한 행이 담긴 Range를 구분하세요.'),
  choose(4,['015','포함 범위에서 한 값 제외','PERNR가 1001~1004인 사원 네 명이 있습니다. 아래 조건을 사용합니다.','조회할 사원번호 조합을 고르세요.',['I 행의 범위를 먼저 확인하세요.','E 행은 찾은 집합에서 값을 제외합니다.'],'I/BT는 1001~1003을 포함하고 E/EQ는 그중 1002를 제외합니다.'],'1001, 1003',['1001, 1002, 1003','1002, 1004'], '1004는 포함 범위 밖이고, 1002는 제외 조건에 해당합니다.',{sample:{columns:['SIGN','OPTION','LOW','HIGH'],rows:[['I','BT','1001','1003'],['E','EQ','1002','']]}}),
- choose(5,['016','뒤쪽 와일드카드가 잘리는 경우','YCONVER_KM_MI에서 검색 패턴을 CHAR 5 변수에 넣는 축소 예제입니다. 입력은 ABCD입니다.','조건 변수에 실제로 무엇이 저장될까요?',['연결 결과는 총 여섯 글자입니다.','고정 길이 대상에는 처음 다섯 글자만 들어갑니다.'],'앞쪽 %와 ABCD가 다섯 자리를 차지합니다. 끝의 %가 잘려 포함 검색이 접미 검색처럼 바뀝니다.'],'%ABCD',['%ABCD%','ABCD%'],'할당 대상 GV_NAME의 길이를 기준으로 판단하세요.',{sourceCode:"DATA gv_name TYPE c LENGTH 5.\ngv_name = '%' && pa_name && '%'."}),
+ choose(5,['016','뒤쪽 와일드카드가 잘리는 경우','YCONVER_KM_MI에서 검색 패턴을 CHAR 5 변수에 넣는 축소 예제입니다. 입력은 ABCD입니다.','조건 변수에 실제로 무엇이 저장될까요?',['연결 결과는 총 여섯 글자입니다.','고정 길이 대상에는 처음 다섯 글자만 들어갑니다.'],'앞쪽 %와 ABCD가 다섯 자리를 차지합니다. 끝의 %가 잘려 포함 검색이 접미 검색처럼 바뀝니다.'],'%ABCD',['%ABCD%','ABCD%'],'할당 대상 GV_NAME의 길이를 기준으로 판단하세요.',{sourceCode:"DATA gv_name TYPE c LENGTH 5.\n\ngv_name = '%' && pa_name && '%'."}),
  code(5,['017','부분 검색 패턴 수정','PA_NAME에는 고객명이 들어 있고, 검색 패턴은 GV_NAME으로 넘깁니다. 25자 이름에 와일드카드 두 개가 필요합니다.','GV_NAME을 가변 길이로 선언하고 양쪽에 %를 붙이세요.',['입력 길이보다 결과 길이가 깁니다.','LIKE의 양쪽 경계를 확인하세요.'],'STRING은 고정 길이 필드에서 마지막 %가 잘리는 문제를 피합니다. LIKE는 %와 _를 패턴으로 해석합니다.'], "DATA gv_name TYPE string.\ngv_name = '%' && pa_name && '%'.","DATA gv_name TYPE scustom-name.\ngv_name = '%' && pa_name && '%'.",'두 와일드카드를 포함한 전체 패턴을 저장해야 합니다.'),
  choose(5,['018','전년도 1월 1일 계산','SY-DATUM을 20261209로 고정한 교육용 테스트입니다.','초기 비행일의 LOW와 HIGH를 고르세요.',['현재 연도에서 1을 뺍니다.','HIGH는 현재일입니다.'],'2026의 전년도는 2025이므로 20250101부터 20261209까지입니다.'],'20250101 ~ 20261209',['20260101 ~ 20261209','20251209 ~ 20261209'],'정확히 1년 전 날짜 대신 전년도 1월 1일을 계산하세요.',{sourceCode:dates}),
  code(5,['019','고객명 길이 검사','입력값은 PA_NAME입니다. 비어 있으면 이름 조건을 적용하지 않고, 한두 글자라면 오류 E010을 표시합니다.','IF 문으로 입력 길이를 검사하세요.',['공란의 허용 여부와 길이 조건을 나눕니다.','두 조건을 모두 만족할 때만 오류입니다.'],'IS NOT INITIAL과 STRLEN < 3을 AND로 묶으면 빈 이름은 통과하고 한두 글자만 거절됩니다.'],nameGuard,nameGuard.replace(' AND ',' OR '),'공란도 실패하거나 모든 이름이 실패하지 않도록 논리 연산자를 확인하세요.'),
@@ -296,15 +296,21 @@ ENDIF.`
 const salvRefs = `DATA go_salv TYPE REF TO cl_salv_table.
 DATA go_columns TYPE REF TO cl_salv_columns.`
 const employeeReportStart = `REPORT yexam_01_abap_f00.
+
 ${employeeData}
+
 ${rangeDecl}
+
 ${salvRefs}
+
 DATA: gv_name TYPE string, gv_orgtx TYPE string,
       gv_begda TYPE d, gv_endda TYPE d, gv_wyear TYPE i.
 DATA gt_gentext TYPE TABLE OF dd07v.
 DATA gs_gentext LIKE LINE OF gt_gentext.
+
 ${employeeScreen}
-PARAMETERS: pa_ename TYPE yvsawon_f00-ename, pa_orgtx TYPE yvsawon_f00-orgtx.
+PARAMETERS: pa_ename TYPE yvsawon_f00-ename,
+            pa_orgtx TYPE yvsawon_f00-orgtx.
 SELECTION-SCREEN SKIP 1.
 PARAMETERS: pa_all RADIOBUTTON GROUP rb1 DEFAULT 'X',
             pa_man RADIOBUTTON GROUP rb1,
@@ -328,12 +334,17 @@ LOOP AT gt_data INTO gs_data.
 ENDLOOP.
 ${display}`
 const mileageReportStart = `REPORT yexam_02_abap_f00.
+
 DATA gt_output TYPE TABLE OF ycust_mailage_f00.
 DATA gs_output LIKE LINE OF gt_output.
+
 ${bookingData}
+
 ${salvRefs}
+
 DATA gv_name TYPE string.
 DATA gs_quarter TYPE p99sg_quarter.
+
 ${flightScreen}
 
 INITIALIZATION.

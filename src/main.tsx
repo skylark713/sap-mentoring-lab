@@ -1,3 +1,4 @@
+import { AbapHint } from './CodeView'
 import { StrictMode,useEffect,useLayoutEffect,useRef,useState,type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft,ArrowRight,BookOpen,Check,ChevronRight,Eye,FlaskConical,Layers3,Lightbulb,Maximize2,Menu,Minimize2,RotateCcw,Search } from 'lucide-react'
@@ -32,7 +33,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
  const [busy,setBusy]=useState(false)
  const [review,setReview]=useState(false)
  const [wide,setWide]=useState(false)
- const [width,setWidth]=useState(45)
+ const [width,setWidth]=useState(q.kind==='abap'?42:45)
  const [resetVersion,setResetVersion]=useState(0)
  const [showExpected,setShowExpected]=useState(false)
  const scroll=useRef<HTMLDivElement>(null)
@@ -54,7 +55,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
  },[q])
  function showInPractice(element:HTMLElement|null){
   if(!element) return
-  if(window.matchMedia('(max-width: 860px)').matches) element.scrollIntoView({block:'start'})
+  if(scroll.current&&getComputedStyle(scroll.current).overflowY==='visible') element.scrollIntoView({block:'start'})
   else if(scroll.current){
    const offset=element.getBoundingClientRect().top-scroll.current.getBoundingClientRect().top
    scroll.current.scrollTop+=offset-8
@@ -102,7 +103,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
   if(scroll.current) scroll.current.scrollTop=0
  }
  return <>
-  <div className={'lab-columns'+(wide?' practice-expanded':'')} style={{'--reference-width':width+'%'} as CSSProperties}>
+  <div className={'lab-columns'+(q.kind==='abap'||q.kind==='sql'?' code-lab':'')+(wide?' practice-expanded':'')} style={{'--reference-width':width+'%'} as CSSProperties}>
    <section className="panel reference-panel" aria-label="문제 설명 및 자료" hidden={wide}>
     <header className="question-intro">
      <div className="badges"><span className="qid">{q.displayId}</span><span className={'difficulty level-'+levels.indexOf(q.level)}>{q.level}</span><span className="kind-tag">{kindNames[q.kind]}</span>
@@ -126,7 +127,7 @@ function Lab({q,entry,update,previous,next,position,total}:LabProps){
     </header>
     <div className="practice-scroll" ref={scroll}>
      {wide&&<p className="expanded-task">{q.task}</p>}
-     {entry.hints>0&&<aside ref={hintBox} className="hint-box"><strong><Lightbulb size={16}/> 학습 힌트</strong><ol>{q.hints.slice(0,entry.hints).map((h,i)=><li key={h}><b>{i===0?'분석 관점':'해결 방향'}</b> · {h}</li>)}</ol></aside>}
+     {entry.hints>0&&<aside ref={hintBox} className="hint-box"><strong><Lightbulb size={16}/> 학습 힌트</strong><ol>{q.hints.slice(0,entry.hints).map((h,i)=><li key={h}><b>{i===0?'분석 관점':'해결 방향'}</b> · {q.kind==='abap'?<AbapHint text={h}/>:h}</li>)}</ol></aside>}
      <Editor key={'editor-'+resetVersion} q={q} value={answer} change={change} submit={()=>void submit()}/>
      <details key={'rubric-'+resetVersion} className="rubric"><summary>채점 기준</summary><p>{q.criteria}</p></details>
      {feedback&&<section role="status" tabIndex={-1} ref={result} className={'feedback '+feedback.state}>

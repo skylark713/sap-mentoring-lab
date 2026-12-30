@@ -22,6 +22,7 @@
   },
   "homepage": "https://github.com/skylark713/sap-mentoring-lab#readme",
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
     "lucide-react": "^1.85.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
